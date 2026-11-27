@@ -37,6 +37,7 @@ export const EVENT_DASH = 64;
 export const EVENT_LAND = 128;
 export const EVENT_DUCK = 256;
 export const EVENT_ESCAPE = 512;
+export const EVENT_GOBBLE = 1024;
 
 const FEATHER_COLOURS = ['#f7ecd0', '#f0cc7d', '#e8a13a', '#c8552b', '#fff6e2'];
 
@@ -64,6 +65,9 @@ export function createWorld(seed) {
     shake: 0,
     flash: 0,
     hitStop: 0,
+    gobbleTime: 0,
+    gobbleWarned: false,
+    turkeyFlash: 0,
     bannerTime: 0,
     bannerText: '',
     cameraX: 0,
@@ -199,6 +203,9 @@ export function createWorld(seed) {
     state.shake = 0;
     state.flash = 0;
     state.hitStop = 0;
+    state.gobbleTime = 0;
+    state.gobbleWarned = false;
+    state.turkeyFlash = 0;
     state.bannerTime = HUD.bannerTime;
     state.bannerText = `STAGE 1 · ${STAGES[0].title}`;
     state.cameraX = 0;
@@ -234,7 +241,8 @@ export function createWorld(seed) {
     state.shake = 16;
     state.flash = 1;
     state.hitStop = 0.06;
-    spawnFeathers(state.turkey.x, state.turkey.y - 60, 16);
+    state.turkeyFlash = 4 / 60;
+    spawnFeathers(state.turkey.x, state.turkey.y - 60, 3);
     spawnDust(state.turkey.x, FIELD.groundY, 8, 1.2);
     if (state.lives <= 0 || state.farmer.distance <= 0) {
       state.lives = Math.max(0, state.lives);
@@ -269,6 +277,8 @@ export function createWorld(seed) {
       state.hitStop -= dt;
       state.shake = Math.max(0, state.shake - dt * 30);
       state.flash = Math.max(0, state.flash - dt * 1.6);
+      state.gobbleTime = Math.max(0, state.gobbleTime - dt);
+      state.turkeyFlash = Math.max(0, state.turkeyFlash - dt);
       updateParticles(dt * 0.25);
       return 0;
     }
@@ -358,6 +368,14 @@ export function createWorld(seed) {
     if (!options.harmless) {
       const metresAdvanced = Math.max(0, (turkey.x - previousX) / PX_PER_M);
       updateFarmer(state.farmer, dt, metresAdvanced);
+      const farmerClose = state.farmer.distance < FARMER.gobbleDistance;
+      if (farmerClose && !state.gobbleWarned) {
+        state.gobbleWarned = true;
+        state.gobbleTime = 0.6;
+        events |= EVENT_GOBBLE;
+      } else if (!farmerClose) {
+        state.gobbleWarned = false;
+      }
       if (state.farmer.distance <= 0 && state.over === null) {
         state.farmer.distance = 0;
         state.over = 'caught';
@@ -378,6 +396,8 @@ export function createWorld(seed) {
     state.bannerTime = Math.max(0, state.bannerTime - dt);
     state.shake = Math.max(0, state.shake - dt * 42);
     state.flash = Math.max(0, state.flash - dt * 2.2);
+    state.gobbleTime = Math.max(0, state.gobbleTime - dt);
+    state.turkeyFlash = Math.max(0, state.turkeyFlash - dt);
     updateParticles(dt);
     updateScore();
 
@@ -409,6 +429,9 @@ export function createWorld(seed) {
     state.shake = 0;
     state.flash = 0;
     state.hitStop = 0;
+    state.gobbleTime = 0;
+    state.gobbleWarned = false;
+    state.turkeyFlash = 0;
     state.cameraX = Math.max(0, state.turkey.x - 380);
     state.cornPoints = options.cornPoints ?? 0;
     state.cornCount = options.cornCount ?? 0;

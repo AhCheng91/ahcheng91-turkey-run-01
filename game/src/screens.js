@@ -29,6 +29,41 @@ function text(ctx, value, x, y, size, colour, align = 'center', weight = '700', 
   ctx.fillText(value, x, y);
 }
 
+function outlinedText(ctx, value, x, y, size, colour, align = 'center', weight = '900', family = FONT.display, lineWidth = 6) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = 'rgba(36, 26, 28, 0.8)';
+  ctx.strokeText(value, x, y);
+  ctx.fillStyle = colour;
+  ctx.fillText(value, x, y);
+  ctx.restore();
+}
+
+function gradeFor(score) {
+  if (score < 4000) {
+    return { name: 'BRONZE TROT', quip: '...but the oven stays cold tonight.' };
+  }
+  if (score < 9000) {
+    return { name: 'SILVER SPURS', quip: 'The farmer is still huffing.' };
+  }
+  return { name: 'GOLDEN GOBBLER', quip: 'Free range, forever.' };
+}
+
+function drawGrade(ctx, state, y, accent, options = {}) {
+  const grade = gradeFor(state.score);
+  if (options.outlined) {
+    outlinedText(ctx, grade.name, 640, y, 29, accent, 'center', '900', FONT.display, 7);
+    outlinedText(ctx, grade.quip, 640, y + 27, 17, options.quipColour ?? COLORS.cream, 'center', '600', FONT.display, 5);
+    return;
+  }
+  text(ctx, grade.name, 640, y, 29, accent, 'center', '900', FONT.display);
+  text(ctx, grade.quip, 640, y + 27, 17, COLORS.wheat, 'center', '600', FONT.display);
+}
+
 function panel(ctx, x, y, width, height, radius = 16) {
   ctx.fillStyle = 'rgba(36, 26, 28, 0.78)';
   ctx.strokeStyle = 'rgba(200, 85, 43, 0.7)';
@@ -59,6 +94,77 @@ function driftingLeaves(ctx, time, count, seedOffset = 0) {
   }
 }
 
+
+function drawWarmBarnWindow(ctx, x, baseY, time, scale = 1) {
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale, scale);
+  x = 0;
+  baseY = 0;
+  ctx.fillStyle = '#3a211c';
+  ctx.strokeStyle = '#24140f';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(x - 128, baseY - 216, 256, 216, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(240, 204, 125, 0.08)';
+  ctx.lineWidth = 3;
+  for (let plank = -110; plank <= 110; plank += 26) {
+    ctx.beginPath();
+    ctx.moveTo(x + plank, baseY - 210);
+    ctx.lineTo(x + plank, baseY - 4);
+    ctx.stroke();
+  }
+
+  const winW = 96;
+  const winH = 112;
+  const winX = x - winW / 2;
+  const winY = baseY - 178;
+  const glow = ctx.createRadialGradient(x, winY + winH / 2, 8, x, winY + winH / 2, 210);
+  glow.addColorStop(0, 'rgba(255, 210, 122, 0.46)');
+  glow.addColorStop(0.5, 'rgba(232, 161, 58, 0.2)');
+  glow.addColorStop(1, 'rgba(232, 161, 58, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 230, winY - 130, 460, 360);
+
+  ctx.fillStyle = '#24140f';
+  ctx.beginPath();
+  ctx.roundRect(winX - 12, winY - 12, winW + 24, winH + 24, 7);
+  ctx.fill();
+  const lit = ctx.createLinearGradient(winX, winY, winX, winY + winH);
+  lit.addColorStop(0, '#ffe6a6');
+  lit.addColorStop(0.55, '#f0b552');
+  lit.addColorStop(1, '#c8772a');
+  ctx.fillStyle = lit;
+  ctx.fillRect(winX, winY, winW, winH);
+  ctx.fillStyle = 'rgba(255, 246, 226, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(winX + winW * 0.3, winY + winH * 0.24, 24, 32, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3a211c';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(winX + winW / 2, winY);
+  ctx.lineTo(winX + winW / 2, winY + winH);
+  ctx.moveTo(winX, winY + winH / 2);
+  ctx.lineTo(winX + winW, winY + winH / 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(58, 33, 28, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(winX + 2, winY + 2, winW - 4, winH - 4);
+
+  ctx.fillStyle = 'rgba(255, 210, 122, 0.12)';
+  ctx.beginPath();
+  ctx.moveTo(winX + 4, winY + winH);
+  ctx.lineTo(winX + winW - 4, winY + winH);
+  ctx.lineTo(x + 158, baseY);
+  ctx.lineTo(x - 158, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawTitleTurkey(ctx, time) {
   const lower = makeHazard(HAZARD.HAYBALE, 806, { variant: 1 });
   const upper = makeHazard(HAZARD.HAYBALE, 810, { variant: 0 });
@@ -80,7 +186,7 @@ function drawTitleTurkey(ctx, time) {
 
 export function drawTitle(ctx, time, best) {
   const cameraX = 140;
-  drawBackdrop(ctx, 0, cameraX, time);
+  drawBackdrop(ctx, 0, cameraX, time, { sunX: 600 });
   drawGroundBand(ctx, 0, cameraX, time);
 
   const glow = ctx.createRadialGradient(640, 180, 40, 640, 180, 420);
@@ -89,7 +195,8 @@ export function drawTitle(ctx, time, best) {
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FIELD.width, 440);
 
-  drawFarmerAt(ctx, 268, FIELD.groundY - 24, time, { scale: 0.5, facing: 1, lean: 0.04, dust: 0.25 });
+  drawWarmBarnWindow(ctx, 180, FIELD.groundY - 112, time, 0.5);
+  drawFarmerAt(ctx, 330, FIELD.groundY - 24, time, { scale: 0.56, facing: 1, lean: 0.04, dust: 1.0 });
   drawTitleTurkey(ctx, time);
   driftingLeaves(ctx, time, 22, 11);
 
@@ -330,6 +437,7 @@ export function drawCaught(ctx, state, best, time) {
     'center',
     '700',
   );
+  drawGrade(ctx, state, 296, COLORS.burnt);
 
   panel(ctx, 448, 650, 384, 52, 12);
   text(ctx, 'R to run again', 640, 684, 24, COLORS.wheat, 'center', '800', FONT.display);
@@ -423,14 +531,14 @@ function drawEscapedScene(ctx, time) {
   }
 
   const turkey = createTurkey();
-  turkey.y = 548;
+  turkey.y = 560;
   turkey.onGround = true;
   turkey.animTime = time;
   turkey.legPhase = 0.4;
   turkey.duckTime = 0;
   turkey.stumbleTime = 0;
   turkey.dashTime = 0;
-  drawTurkey(ctx, turkey, 640, time, { scale: 1.55, facing: 1, silhouette: true });
+  drawTurkey(ctx, turkey, 600, time, { scale: 1.55, facing: 1, silhouette: true });
 
   for (let index = 0; index < 3; index += 1) {
     const x = 270 + index * 62;
@@ -478,6 +586,7 @@ export function drawEscaped(ctx, state, best, time) {
     'center',
     '700',
   );
+  drawGrade(ctx, state, 312, COLORS.amber, { outlined: true, quipColour: COLORS.cream });
   panel(ctx, 448, 650, 384, 52, 12);
   text(ctx, 'R to run again', 640, 684, 24, COLORS.wheat, 'center', '800', FONT.display);
 }

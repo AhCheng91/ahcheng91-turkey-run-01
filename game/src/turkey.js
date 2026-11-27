@@ -1,4 +1,4 @@
-import { COLORS, FIELD, TURKEY } from './config.js';
+import { COLORS, FIELD, FONT, TURKEY, TURKEY_SCALE } from './config.js';
 
 export const TURKEY_EVENT_JUMP = 1;
 export const TURKEY_EVENT_DASH = 2;
@@ -11,9 +11,9 @@ export function createTurkey() {
     x: 0,
     y: FIELD.groundY,
     vy: 0,
-    width: TURKEY.width,
-    height: TURKEY.height,
-    duckHeight: TURKEY.duckHeight,
+    width: TURKEY.width * TURKEY_SCALE,
+    height: TURKEY.height * TURKEY_SCALE,
+    duckHeight: TURKEY.duckHeight * TURKEY_SCALE,
     onGround: true,
     coyote: 0,
     dashTime: 0,
@@ -122,7 +122,7 @@ function tailColour(index) {
   return [COLORS.amber, COLORS.burnt, COLORS.cream, COLORS.amber, COLORS.burnt, COLORS.cream][index % 6];
 }
 
-function drawTail(ctx, turkey, time, ducking, silhouette) {
+function drawTail(ctx, turkey, time, ducking, silhouette, flat = COLORS.charcoal) {
   const pivotX = ducking ? -22 : -24;
   const pivotY = ducking ? -36 : -66;
   const baseLength = ducking ? 46 : 62;
@@ -133,14 +133,14 @@ function drawTail(ctx, turkey, time, ducking, silhouette) {
     ctx.save();
     ctx.translate(pivotX, pivotY);
     ctx.rotate(angle);
-    ctx.fillStyle = silhouette ? COLORS.charcoal : tailColour(index);
-    ctx.strokeStyle = silhouette ? '#120c0e' : 'rgba(36, 26, 28, 0.6)';
+    ctx.fillStyle = silhouette ? flat : tailColour(index);
+    ctx.strokeStyle = silhouette ? flat : 'rgba(36, 26, 28, 0.6)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.ellipse(length * 0.48, 0, length * 0.5, 10.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = silhouette ? '#120c0e' : COLORS.charcoal;
+    ctx.fillStyle = silhouette ? flat : COLORS.charcoal;
     ctx.beginPath();
     ctx.ellipse(length * 0.9, 0, length * 0.095, 6.6, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -154,9 +154,9 @@ function drawTail(ctx, turkey, time, ducking, silhouette) {
   }
 }
 
-function drawLegs(ctx, turkey, time, ducking, airborne, silhouette) {
-  const colour = silhouette ? COLORS.charcoal : '#d9782f';
-  const dark = silhouette ? COLORS.charcoal : '#a9501e';
+function drawLegs(ctx, turkey, time, ducking, airborne, silhouette, flat = COLORS.charcoal) {
+  const colour = silhouette ? flat : '#d9782f';
+  const dark = silhouette ? flat : '#a9501e';
   const phase = turkey.legPhase;
   const hips = ducking ? [[-8, -16], [8, -16]] : [[-10, -22], [9, -22]];
   for (let index = 0; index < 2; index += 1) {
@@ -186,10 +186,11 @@ function drawLegs(ctx, turkey, time, ducking, airborne, silhouette) {
 }
 
 export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
-  const scale = options.scale ?? 1;
+  const scale = (options.scale ?? 1) * TURKEY_SCALE;
   const facing = options.facing ?? 1;
   const alpha = options.alpha ?? 1;
   const silhouette = options.silhouette ?? false;
+  const flat = options.silhouetteColour ?? COLORS.charcoal;
   const stumbling = turkey.stumbleTime > 0;
   const ducking = turkey.duckTime > 0 && turkey.onGround && !stumbling;
   const dashing = turkey.dashTime > 0;
@@ -206,20 +207,20 @@ export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
   if (stumbling) ctx.rotate(Math.sin(time * 26) * 0.26);
   else ctx.rotate(dashing ? 0.14 : 0.035);
 
-  drawTail(ctx, turkey, time, ducking, silhouette);
-  drawLegs(ctx, turkey, time, ducking, airborne, silhouette);
+  drawTail(ctx, turkey, time, ducking, silhouette, flat);
+  drawLegs(ctx, turkey, time, ducking, airborne, silhouette, flat);
 
   const bodyGradient = ctx.createLinearGradient(-26, bodyY - 34, 30, bodyY + 30);
   if (silhouette) {
-    bodyGradient.addColorStop(0, COLORS.charcoal);
-    bodyGradient.addColorStop(1, COLORS.charcoal);
+    bodyGradient.addColorStop(0, flat);
+    bodyGradient.addColorStop(1, flat);
   } else {
     bodyGradient.addColorStop(0, COLORS.cream);
     bodyGradient.addColorStop(0.48, COLORS.wheat);
     bodyGradient.addColorStop(1, COLORS.amber);
   }
   ctx.fillStyle = bodyGradient;
-  ctx.strokeStyle = silhouette ? 'rgba(36,26,28,0.8)' : 'rgba(58, 36, 28, 0.72)';
+  ctx.strokeStyle = silhouette ? flat : 'rgba(58, 36, 28, 0.72)';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.ellipse(-2, bodyY, ducking ? 44 : 43, ducking ? 29 : 37, ducking ? -0.06 : -0.12, 0, Math.PI * 2);
@@ -249,14 +250,14 @@ export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
 
   const neckGradient = ctx.createLinearGradient(headX - 14, headY, headX + 12, headY + 30);
   if (silhouette) {
-    neckGradient.addColorStop(0, COLORS.charcoal);
-    neckGradient.addColorStop(1, COLORS.charcoal);
+    neckGradient.addColorStop(0, flat);
+    neckGradient.addColorStop(1, flat);
   } else {
     neckGradient.addColorStop(0, COLORS.cream);
     neckGradient.addColorStop(1, COLORS.wheat);
   }
   ctx.fillStyle = neckGradient;
-  ctx.strokeStyle = silhouette ? 'rgba(36,26,28,0.8)' : 'rgba(58, 36, 28, 0.65)';
+  ctx.strokeStyle = silhouette ? flat : 'rgba(58, 36, 28, 0.65)';
   ctx.lineWidth = 2.1;
   ctx.beginPath();
   ctx.moveTo(12, bodyY - 18);
@@ -267,8 +268,8 @@ export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = silhouette ? COLORS.charcoal : COLORS.cream;
-  ctx.strokeStyle = silhouette ? 'rgba(36,26,28,0.8)' : 'rgba(58, 36, 28, 0.68)';
+  ctx.fillStyle = silhouette ? flat : COLORS.cream;
+  ctx.strokeStyle = silhouette ? flat : 'rgba(58, 36, 28, 0.68)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(headX, headY, 14.5, 0, Math.PI * 2);
@@ -283,8 +284,8 @@ export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
   }
 
   const beakX = headX + 15;
-  ctx.fillStyle = silhouette ? COLORS.charcoal : '#e08a2c';
-  ctx.strokeStyle = silhouette ? COLORS.charcoal : '#9c4f1c';
+  ctx.fillStyle = silhouette ? flat : '#e08a2c';
+  ctx.strokeStyle = silhouette ? flat : '#9c4f1c';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(beakX - 4, headY - 5);
@@ -338,12 +339,38 @@ export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
 
 export function drawTurkeyShadow(ctx, turkey, screenX) {
   const height = Math.max(0, FIELD.groundY - turkey.y);
-  const squash = Math.max(0.35, 1 - height / 420);
+  const squash = Math.max(0.35, 1 - height / 460);
+  const radiusX = 50 * TURKEY_SCALE * squash;
+  const radiusY = 9 * TURKEY_SCALE * squash;
   ctx.save();
-  ctx.globalAlpha = 0.24 * squash;
-  ctx.fillStyle = COLORS.charcoal;
+  ctx.globalAlpha = 0.18 * squash;
+  const gradient = ctx.createRadialGradient(screenX, FIELD.groundY + 4, 2, screenX, FIELD.groundY + 4, radiusX);
+  gradient.addColorStop(0, 'rgba(36, 26, 28, 0.9)');
+  gradient.addColorStop(0.62, 'rgba(36, 26, 28, 0.5)');
+  gradient.addColorStop(1, 'rgba(36, 26, 28, 0)');
+  ctx.fillStyle = gradient;
   ctx.beginPath();
-  ctx.ellipse(screenX, FIELD.groundY + 4, 42 * squash, 8 * squash, 0, 0, Math.PI * 2);
+  ctx.ellipse(screenX, FIELD.groundY + 4, radiusX, radiusY, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+export function drawGobbleCallout(ctx, turkey, screenX, time, remaining) {
+  const life = Math.max(0, Math.min(1, remaining / 0.6));
+  const pop = 1 + Math.sin(Math.min(1, (1 - life) * 4) * Math.PI) * 0.18;
+  const y = turkey.y - turkey.height - 50;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, life * 2.2);
+  ctx.translate(screenX - 6, y);
+  ctx.scale(pop, pop);
+  ctx.font = `900 24px ${FONT.display}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(36, 26, 28, 0.9)';
+  ctx.strokeText('GOBBLE!', 0, 0);
+  ctx.fillStyle = COLORS.gold;
+  ctx.fillText('GOBBLE!', 0, 0);
   ctx.restore();
 }

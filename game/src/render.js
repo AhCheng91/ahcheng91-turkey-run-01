@@ -2,14 +2,14 @@ import { COLORS, FIELD, STAGES, STAGE_PALETTES } from './config.js';
 import { hash01 } from './random.js';
 import { drawFarmer } from './farmer.js';
 import { drawHazard } from './hazards.js';
-import { drawTurkey, drawTurkeyShadow } from './turkey.js';
+import { drawGobbleCallout, drawTurkey, drawTurkeyShadow } from './turkey.js';
 
 export function paletteForStage(index) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, index))];
   return STAGE_PALETTES[stage.palette];
 }
 
-function drawSky(ctx, palette, cameraX, time, mode = 'dusk') {
+function drawSky(ctx, palette, cameraX, time, mode = 'dusk', sunXOverride = null) {
   const gradient = ctx.createLinearGradient(0, 0, 0, FIELD.groundY + 60);
   gradient.addColorStop(0, palette.skyTop);
   gradient.addColorStop(0.48, palette.skyMid);
@@ -18,7 +18,7 @@ function drawSky(ctx, palette, cameraX, time, mode = 'dusk') {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, FIELD.width, FIELD.groundY + 80);
 
-  const sunX = 1010 - ((cameraX * 0.012) % 2600);
+  const sunX = sunXOverride ?? 1010 - ((cameraX * 0.012) % 2600);
   const sunY = mode === 'kitchen' ? 360 : 330;
   const glow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 260);
   glow.addColorStop(0, palette.skyGlow);
@@ -395,10 +395,10 @@ function drawKitchenNear(ctx, palette, cameraX, time) {
   }
 }
 
-export function drawBackdrop(ctx, stageIndex, cameraX, time) {
+export function drawBackdrop(ctx, stageIndex, cameraX, time, options = {}) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageIndex))];
   const palette = STAGE_PALETTES[stage.palette];
-  drawSky(ctx, palette, cameraX, time, stage.palette === 'kitchen' ? 'kitchen' : 'dusk');
+  drawSky(ctx, palette, cameraX, time, stage.palette === 'kitchen' ? 'kitchen' : 'dusk', options.sunX ?? null);
   drawHills(ctx, palette, cameraX, time);
   if (stage.id === 'farm') {
     drawFarmMid(ctx, palette, cameraX, time);
@@ -762,10 +762,22 @@ export function createRenderer(canvas) {
 
     drawFarmer(ctx, state.farmer, time);
     drawTrail(ctx, state.turkey, cameraX);
-    drawTurkeyShadow(ctx, state.turkey, state.turkey.x - cameraX);
-    drawTurkey(ctx, state.turkey, state.turkey.x - cameraX, time, {
+    const turkeyScreenX = state.turkey.x - cameraX;
+    drawTurkeyShadow(ctx, state.turkey, turkeyScreenX);
+    drawTurkey(ctx, state.turkey, turkeyScreenX, time, {
       alpha: state.turkey.graceTime > 0 && Math.floor(state.turkey.graceTime * 14) % 2 === 0 ? 0.4 : 1,
     });
+    if (state.turkeyFlash > 0) {
+      const flashing = { ...state.turkey, stumbleTime: 0 };
+      drawTurkey(ctx, flashing, turkeyScreenX, time, {
+        alpha: Math.min(1, state.turkeyFlash / (4 / 60)) * 0.92,
+        silhouette: true,
+        silhouetteColour: '#ffffff',
+      });
+    }
+    if (state.gobbleTime > 0) {
+      drawGobbleCallout(ctx, state.turkey, turkeyScreenX, time, state.gobbleTime);
+    }
     drawSpeedLines(ctx, state.turkey, cameraX);
     drawParticles(ctx, state, cameraX);
     drawForeground(ctx, state.stageIndex, cameraX, time);

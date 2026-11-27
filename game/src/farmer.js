@@ -1,4 +1,4 @@
-import { COLORS, FARMER, FIELD } from './config.js';
+import { COLORS, FARMER, FARMER_SCALE, FIELD } from './config.js';
 
 export function createFarmer() {
   return {
@@ -25,7 +25,7 @@ function drawDust(ctx, time, strength) {
   ctx.save();
   for (let index = 0; index < 5; index += 1) {
     const phase = time * 6 + index * 1.7;
-    const alpha = (0.08 + 0.11 * Math.abs(Math.sin(phase))) * strength;
+    const alpha = (0.11 + 0.14 * Math.abs(Math.sin(phase))) * strength;
     const x = -18 - index * 9 - Math.sin(phase) * 6;
     const y = -4 - Math.abs(Math.cos(phase)) * 7 - index * 2;
     ctx.fillStyle = `rgba(240, 204, 125, ${alpha})`;
@@ -55,7 +55,7 @@ function drawBoot(ctx, x, y, angle) {
 }
 
 export function drawFarmerAt(ctx, x, feetY, time, options = {}) {
-  const scale = options.scale ?? 1;
+  const scale = (options.scale ?? 1) * FARMER_SCALE;
   const facing = options.facing ?? 1;
   const lean = options.lean ?? 0.08;
   const run = time * 10.5;

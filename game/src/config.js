@@ -14,6 +14,9 @@ export const START_X = 220;
 
 export const LIVES = 3;
 
+export const TURKEY_SCALE = 1.25;
+export const FARMER_SCALE = 1.15;
+
 export const TURKEY = {
   width: 52,
   height: 112,
@@ -40,6 +43,7 @@ export const FARMER = {
   stumbleClose: 12,
   wishbonePush: 20,
   warningDistance: 20,
+  gobbleDistance: 12,
   drawRange: 84,
 };
 

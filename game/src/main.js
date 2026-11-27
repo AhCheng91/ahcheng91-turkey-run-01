@@ -10,6 +10,7 @@ import {
   EVENT_DASH,
   EVENT_DUCK,
   EVENT_ESCAPE,
+  EVENT_GOBBLE,
   EVENT_HIT,
   EVENT_JUMP,
   EVENT_LAND,
@@ -130,6 +131,9 @@ function processEvents(events) {
   }
   if (events & EVENT_ESCAPE) {
     audio.fanfare();
+  }
+  if (events & EVENT_GOBBLE) {
+    audio.gobble();
   }
 }
 

@@ -69,30 +69,6 @@ function drawDrumstick(ctx, x, y, size, full, time) {
   ctx.restore();
 }
 
-function drawCombo(ctx, state, time) {
-  if (state.combo <= 0) return;
-  const x = HUD.margin;
-  const y = 166;
-  const filled = state.combo % 5 === 0 && state.combo > 0 ? 5 : state.combo % 5;
-  ctx.save();
-  ctx.shadowColor = 'rgba(255, 207, 92, 0.9)';
-  ctx.shadowBlur = state.combo >= 4 ? 14 : 6;
-  for (let index = 0; index < 5; index += 1) {
-    const on = index < filled;
-    ctx.fillStyle = on ? COLORS.gold : 'rgba(240, 204, 125, 0.18)';
-    ctx.beginPath();
-    ctx.ellipse(x + 8 + index * 18, y, 5.5, 7.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.shadowBlur = 0;
-  text(ctx, `×${state.combo}`, x + 5 * 18 + 12, y + 7, 18, COLORS.wheat, 'left', '700');
-  if (state.combo >= 5) {
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6);
-    text(ctx, 'ROW!', x + 5 * 18 + 58, y + 7, 16, COLORS.gold, 'left', '800');
-  }
-  ctx.restore();
-}
-
 function drawProgress(ctx, state) {
   const barX = FIELD.width / 2 - HUD.barWidth / 2;
   const barY = 54;
@@ -208,6 +184,7 @@ function drawHearts(ctx, state, time) {
   drawCornIcon(ctx, iconX, 88, 0.9, time);
   text(ctx, 'SCORE', labelX, 94, 13, 'rgba(240, 204, 125, 0.8)', 'left', '700');
   text(ctx, formatNumber(state.score), labelX, 128, 30, COLORS.cream, 'left', '800', FONT.display);
+  text(ctx, `CORN ${state.cornCount ?? 0}`, labelX, 160, 22, COLORS.wheat, 'left', '800');
 }
 
 function drawBanner(ctx, state) {
@@ -237,7 +214,6 @@ function drawBanner(ctx, state) {
 export function drawHud(ctx, state, time) {
   ctx.save();
   drawHearts(ctx, state, time);
-  drawCombo(ctx, state, time);
   drawProgress(ctx, state);
   drawFarmerGauge(ctx, state, time);
   drawBanner(ctx, state);

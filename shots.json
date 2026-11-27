@@ -4,7 +4,7 @@
     "query": "?shot=title&seed=1"
   },
   {
-    "name": "2-farm.jpg",
+    "name": "2-farmyard.jpg",
     "query": "?shot=farm&seed=1"
   },
   {
@@ -12,7 +12,7 @@
     "query": "?shot=kitchen&seed=1"
   },
   {
-    "name": "4-caught.jpg",
-    "query": "?shot=caught&seed=1"
+    "name": "4-escaped.jpg",
+    "query": "?shot=escaped&seed=1"
   }
 ]
