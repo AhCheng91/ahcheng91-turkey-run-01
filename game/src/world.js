@@ -78,7 +78,7 @@ export function createWorld(seed) {
   let particleRandom = createRandom(state.seed ^ 0x51ed270b);
 
   function pushParticle(particle) {
-    if (state.particles.length > 240) state.particles.shift();
+    if (state.particles.length > 160) state.particles.shift();
     state.particles.push(particle);
   }
 
@@ -301,6 +301,7 @@ export function createWorld(seed) {
     if (turkeyEvents & TURKEY_EVENT_LAND_BIG) {
       state.shake = Math.max(state.shake, 7);
       spawnDust(turkey.x, FIELD.groundY, 10, 1.2);
+      spawnFeathers(turkey.x, FIELD.groundY - 14, 2);
     }
 
     state.distanceM = Math.max(0, (turkey.x - START_X) / PX_PER_M);

@@ -3,91 +3,26 @@ import { hash01 } from './random.js';
 import { drawFarmer } from './farmer.js';
 import { drawHazard } from './hazards.js';
 import { drawGobbleCallout, drawTurkey, drawTurkeyShadow } from './turkey.js';
+import { drawDashTrail, drawEffects } from './effects.js';
+import { drawDust, drawHaze, drawRidges, drawSky as drawAtmosphereSky } from './atmosphere.js';
+import { drawCastShadow, drawLighting } from './lighting.js';
+import { applyPostFx } from './postfx.js';
 
 export function paletteForStage(index) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, index))];
   return STAGE_PALETTES[stage.palette];
 }
 
-function drawSky(ctx, palette, cameraX, time, mode = 'dusk', sunXOverride = null) {
-  const gradient = ctx.createLinearGradient(0, 0, 0, FIELD.groundY + 60);
-  gradient.addColorStop(0, palette.skyTop);
-  gradient.addColorStop(0.48, palette.skyMid);
-  gradient.addColorStop(0.82, palette.skyLow);
-  gradient.addColorStop(1, palette.skyLow);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, FIELD.width, FIELD.groundY + 80);
-
-  const sunX = sunXOverride ?? 1010 - ((cameraX * 0.012) % 2600);
-  const sunY = mode === 'kitchen' ? 360 : 330;
-  const glow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 260);
-  glow.addColorStop(0, palette.skyGlow);
-  glow.addColorStop(0.45, palette.skyGlow.replace(/[\d.]+\)$/, '0.08)'));
-  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, FIELD.width, FIELD.groundY);
-
-  if (mode !== 'kitchen') {
-    ctx.fillStyle = palette.sun;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, 58, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = palette.sunCore;
-    ctx.globalAlpha = 0.55;
-    ctx.beginPath();
-    ctx.arc(sunX - 8, sunY - 8, 36, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-
-    for (let index = 0; index < 26; index += 1) {
-      const x = (hash01(index * 4.3) * FIELD.width + cameraX * 0.008) % FIELD.width;
-      const y = 30 + hash01(index * 8.1) * 220;
-      const alpha = 0.25 + hash01(index * 2.7) * 0.4;
-      ctx.fillStyle = `rgba(247, 236, 208, ${alpha})`;
-      ctx.beginPath();
-      ctx.arc(x, y, 1.1 + hash01(index) * 1.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.fillStyle = palette.haze;
-  for (let index = 0; index < 4; index += 1) {
-    const y = 270 + index * 58;
-    const offset = ((cameraX * (0.04 + index * 0.01) + time * (3 + index)) % 1600) - 300;
-    ctx.beginPath();
-    ctx.ellipse(offset, y, 300, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawHills(ctx, palette, cameraX, time) {
-  const layers = [
-    { depth: 0.045, base: 424, amp: 42, freq: 0.0024, colour: palette.hillFar, drift: 0.7 },
-    { depth: 0.085, base: 486, amp: 34, freq: 0.0031, colour: palette.hillNear, drift: 1.1 },
-  ];
-  for (const layer of layers) {
-    ctx.fillStyle = layer.colour;
-    ctx.beginPath();
-    ctx.moveTo(0, FIELD.groundY);
-    const scroll = cameraX * layer.depth + time * layer.drift;
-    for (let x = 0; x <= FIELD.width + 24; x += 18) {
-      const y =
-        layer.base +
-        Math.sin((x + scroll) * layer.freq) * layer.amp +
-        Math.sin((x + scroll) * layer.freq * 2.37 + 1.4) * layer.amp * 0.38;
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(FIELD.width, FIELD.groundY);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
 function drawBarn(ctx, x, baseY, scale, palette) {
   ctx.save();
   ctx.translate(x, baseY);
   ctx.scale(scale, scale);
-  ctx.fillStyle = palette.mid;
+
+  const wood = ctx.createLinearGradient(-92, 0, 92, 0);
+  wood.addColorStop(0, '#a73a2c');
+  wood.addColorStop(0.48, '#8f2f26');
+  wood.addColorStop(1, '#6a211b');
+  ctx.fillStyle = wood;
   ctx.beginPath();
   ctx.moveTo(-90, 0);
   ctx.lineTo(-90, -100);
@@ -96,7 +31,17 @@ function drawBarn(ctx, x, baseY, scale, palette) {
   ctx.lineTo(90, 0);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = palette.midLight;
+
+  ctx.fillStyle = 'rgba(58, 35, 51, 0.28)';
+  ctx.beginPath();
+  ctx.moveTo(24, 0);
+  ctx.lineTo(24, -112);
+  ctx.lineTo(90, -100);
+  ctx.lineTo(90, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#5e1d17';
   ctx.beginPath();
   ctx.moveTo(-96, -98);
   ctx.lineTo(0, -164);
@@ -106,21 +51,63 @@ function drawBarn(ctx, x, baseY, scale, palette) {
   ctx.lineTo(-80, -94);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = 'rgba(36, 26, 28, 0.55)';
-  ctx.fillRect(-26, -74, 52, 74);
-  ctx.fillStyle = palette.fence;
-  ctx.fillRect(-22, -70, 44, 6);
-  ctx.strokeStyle = 'rgba(240, 204, 125, 0.28)';
+  ctx.strokeStyle = 'rgba(255, 224, 180, 0.72)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-18, -64);
-  ctx.lineTo(18, -64);
-  ctx.moveTo(-18, -46);
-  ctx.lineTo(18, -46);
+  ctx.moveTo(-96, -98);
+  ctx.lineTo(0, -164);
+  ctx.lineTo(96, -98);
   ctx.stroke();
-  ctx.fillStyle = 'rgba(232, 161, 58, 0.22)';
-  ctx.fillRect(-12, -92, 24, 16);
-  ctx.fillStyle = palette.mid;
+
+  ctx.fillStyle = 'rgba(255, 246, 226, 0.18)';
+  for (let plank = -74; plank <= 74; plank += 18) {
+    ctx.fillRect(plank, -96, 1.4, 96);
+  }
+
+  ctx.fillStyle = '#3a2333';
+  ctx.beginPath();
+  ctx.roundRect(-27, -76, 54, 76, 4);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 224, 180, 0.62)';
+  ctx.lineWidth = 2.4;
+  ctx.strokeRect(-27, -76, 54, 76);
+  ctx.strokeStyle = 'rgba(255, 224, 180, 0.44)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-23, -72);
+  ctx.lineTo(23, -6);
+  ctx.moveTo(23, -72);
+  ctx.lineTo(-23, -6);
+  ctx.stroke();
+
+  const winX = -38;
+  const winY = -92;
+  const winW = 28;
+  const winH = 22;
+  const glow = ctx.createRadialGradient(winX + winW / 2, winY + winH / 2, 2, winX + winW / 2, winY + winH / 2, 90);
+  glow.addColorStop(0, 'rgba(255, 205, 125, 0.42)');
+  glow.addColorStop(0.55, 'rgba(232, 161, 58, 0.14)');
+  glow.addColorStop(1, 'rgba(232, 161, 58, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-150, -190, 300, 240);
+  ctx.fillStyle = '#3a2333';
+  ctx.fillRect(winX - 3, winY - 3, winW + 6, winH + 6);
+  const lit = ctx.createLinearGradient(winX, winY, winX, winY + winH);
+  lit.addColorStop(0, '#fff0bd');
+  lit.addColorStop(0.55, '#f2b85a');
+  lit.addColorStop(1, '#c8772a');
+  ctx.fillStyle = lit;
+  ctx.fillRect(winX, winY, winW, winH);
+  ctx.strokeStyle = 'rgba(255, 246, 226, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(winX + winW / 2, winY);
+  ctx.lineTo(winX + winW / 2, winY + winH);
+  ctx.moveTo(winX, winY + winH / 2);
+  ctx.lineTo(winX + winW, winY + winH / 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#3a2333';
   ctx.beginPath();
   ctx.moveTo(104, 0);
   ctx.lineTo(104, -142);
@@ -128,8 +115,48 @@ function drawBarn(ctx, x, baseY, scale, palette) {
   ctx.lineTo(172, 0);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = 'rgba(240, 204, 125, 0.12)';
-  ctx.fillRect(108, -140, 60, 6);
+  const silo = ctx.createLinearGradient(104, 0, 172, 0);
+  silo.addColorStop(0, '#7a4a4a');
+  silo.addColorStop(0.55, '#5b3350');
+  silo.addColorStop(1, '#3a2333');
+  ctx.fillStyle = silo;
+  ctx.beginPath();
+  ctx.moveTo(110, 0);
+  ctx.lineTo(110, -138);
+  ctx.quadraticCurveTo(138, -166, 166, -138);
+  ctx.lineTo(166, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 226, 184, 0.5)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(110, -8);
+  ctx.lineTo(110, -138);
+  ctx.quadraticCurveTo(138, -166, 166, -138);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 224, 180, 0.3)';
+  ctx.lineWidth = 1.5;
+  for (let band = -120; band <= -30; band += 22) {
+    ctx.beginPath();
+    ctx.moveTo(112, band);
+    ctx.lineTo(164, band);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(255, 205, 140, 0.62)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-90, 0);
+  ctx.lineTo(-90, -100);
+  ctx.lineTo(0, -158);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(58, 35, 51, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(90, 0);
+  ctx.lineTo(90, -100);
+  ctx.lineTo(0, -158);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -173,184 +200,13 @@ function drawOrchardTree(ctx, x, baseY, scale, palette, seed) {
     ctx.arc(appleX, appleY, 4, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.strokeStyle = 'rgba(255, 198, 130, 0.28)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(-6, -118);
+  ctx.stroke();
   ctx.restore();
-}
-
-function drawKitchenMid(ctx, palette, cameraX, time) {
-  const gradient = ctx.createLinearGradient(0, 140, 0, FIELD.groundY);
-  gradient.addColorStop(0, palette.mid);
-  gradient.addColorStop(0.6, '#5a3122');
-  gradient.addColorStop(1, '#3a2018');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 120, FIELD.width, FIELD.groundY - 120);
-
-  const winX = 930 - ((cameraX * 0.015) % 180);
-  const winY = 148;
-  const winW = 168;
-  const winH = 206;
-  const moonGlow = ctx.createRadialGradient(winX + winW / 2, winY + winH / 2, 18, winX + winW / 2, winY + winH / 2, 330);
-  moonGlow.addColorStop(0, 'rgba(143, 166, 200, 0.32)');
-  moonGlow.addColorStop(0.55, 'rgba(143, 166, 200, 0.12)');
-  moonGlow.addColorStop(1, 'rgba(143, 166, 200, 0)');
-  ctx.fillStyle = moonGlow;
-  ctx.fillRect(winX - 170, winY - 110, winW + 340, winH + 280);
-  ctx.fillStyle = 'rgba(22, 14, 12, 0.92)';
-  ctx.beginPath();
-  ctx.roundRect(winX - 9, winY - 9, winW + 18, winH + 18, 8);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(143, 166, 200, 0.3)';
-  ctx.fillRect(winX, winY, winW, winH);
-  ctx.fillStyle = 'rgba(143, 166, 200, 0.2)';
-  ctx.beginPath();
-  ctx.arc(winX + winW * 0.62, winY + winH * 0.32, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(22, 14, 12, 0.9)';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(winX + winW / 2, winY);
-  ctx.lineTo(winX + winW / 2, winY + winH);
-  ctx.moveTo(winX, winY + winH / 2);
-  ctx.lineTo(winX + winW, winY + winH / 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(143, 166, 200, 0.26)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(winX + 4, winY + 4, winW - 8, winH - 8);
-  ctx.fillStyle = 'rgba(143, 166, 200, 0.055)';
-  ctx.beginPath();
-  ctx.moveTo(winX + 8, winY + winH);
-  ctx.lineTo(winX + winW - 8, winY + winH);
-  ctx.lineTo(winX + winW + 160, FIELD.groundY);
-  ctx.lineTo(winX - 120, FIELD.groundY);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(240, 204, 125, 0.13)';
-  ctx.lineWidth = 2;
-  const tile = 74;
-  const offset = -((cameraX * 0.1) % tile);
-  for (let x = offset - tile; x < FIELD.width + tile; x += tile) {
-    ctx.beginPath();
-    ctx.moveTo(x, 120);
-    ctx.lineTo(x, FIELD.groundY);
-    ctx.stroke();
-  }
-  for (let y = 160; y < FIELD.groundY; y += tile) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(FIELD.width, y);
-    ctx.stroke();
-  }
-
-  const glowX = 1010 - ((cameraX * 0.09) % 1800);
-  const glow = ctx.createRadialGradient(glowX, 470, 20, glowX, 470, 300);
-  glow.addColorStop(0, 'rgba(255, 138, 61, 0.24)');
-  glow.addColorStop(1, 'rgba(255, 138, 61, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 180, FIELD.width, 420);
-
-  const offset2 = -((cameraX * 0.16) % 520);
-  for (let index = -1; index < 4; index += 1) {
-    const x = offset2 + index * 520;
-    ctx.fillStyle = '#4a2a1f';
-    ctx.fillRect(x, 430, 360, 20);
-    ctx.fillStyle = '#6b3a26';
-    ctx.fillRect(x, 450, 360, 120);
-    ctx.strokeStyle = 'rgba(240, 204, 125, 0.18)';
-    ctx.lineWidth = 2;
-    for (let shelf = 0; shelf < 2; shelf += 1) {
-      ctx.beginPath();
-      ctx.moveTo(x + 12, 484 + shelf * 34);
-      ctx.lineTo(x + 348, 484 + shelf * 34);
-      ctx.stroke();
-    }
-    for (let jar = 0; jar < 5; jar += 1) {
-      ctx.fillStyle = jar % 2 === 0 ? '#7a4a2c' : '#8f2f26';
-      ctx.beginPath();
-      ctx.roundRect(x + 26 + jar * 62, 454 + (jar % 2) * 34, 26, 24, 5);
-      ctx.fill();
-    }
-  }
-
-  const panOffset = -((cameraX * 0.2) % 360);
-  for (let index = -1; index < 5; index += 1) {
-    const x = panOffset + index * 360 + 80;
-    ctx.strokeStyle = 'rgba(199, 204, 212, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, 120);
-    ctx.lineTo(x, 196);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(58, 45, 42, 0.9)';
-    ctx.beginPath();
-    ctx.ellipse(x, 208, 26, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(240, 204, 125, 0.25)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(x, 208, 26, 12, 0, Math.PI, 0);
-    ctx.stroke();
-  }
-}
-
-function drawFarmMid(ctx, palette, cameraX, time) {
-  const spacing = 1560;
-  const offset = -((cameraX * 0.18) % spacing);
-  for (let index = -1; index < 3; index += 1) {
-    drawBarn(ctx, offset + index * spacing + 160, FIELD.groundY - 112, 1, palette);
-  }
-  ctx.fillStyle = palette.hillEdge;
-  ctx.fillRect(0, FIELD.groundY - 112, FIELD.width, 8);
-}
-
-function drawOrchardMid(ctx, palette, cameraX, time) {
-  const spacing = 430;
-  const offset = -((cameraX * 0.22) % spacing);
-  for (let index = -1; index < 6; index += 1) {
-    const seed = Math.floor((cameraX * 0.22) / spacing) + index;
-    const x = offset + index * spacing + 120;
-    drawOrchardTree(ctx, x, FIELD.groundY - 26, 0.9 + hash01(seed * 3.1) * 0.28, palette, seed * 7.3);
-  }
-  for (let index = 0; index < 14; index += 1) {
-    const life = ((time * 0.08 + index * 0.137) % 1);
-    const x = (hash01(index * 3.7) * FIELD.width + cameraX * 0.12 + Math.sin(time + index) * 18) % FIELD.width;
-    const y = 180 + life * 420;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(time * 0.9 + index);
-    ctx.fillStyle = index % 3 === 0 ? 'rgba(232, 161, 58, 0.55)' : 'rgba(200, 85, 43, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 5, 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-function drawFenceLine(ctx, palette, cameraX) {
-  const spacing = 148;
-  const offset = -((cameraX * 0.36) % spacing);
-  const baseY = FIELD.groundY - 30;
-  ctx.strokeStyle = palette.fence;
-  ctx.fillStyle = palette.fence;
-  ctx.lineWidth = 5;
-  for (let index = -1; index < 11; index += 1) {
-    const x = offset + index * spacing;
-    ctx.fillRect(x, baseY - 44, 8, 52);
-  }
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, baseY - 32);
-  ctx.lineTo(FIELD.width, baseY - 32);
-  ctx.moveTo(0, baseY - 14);
-  ctx.lineTo(FIELD.width, baseY - 14);
-  ctx.stroke();
-  ctx.strokeStyle = palette.fenceLight;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, baseY - 34);
-  ctx.lineTo(FIELD.width, baseY - 34);
-  ctx.moveTo(0, baseY - 16);
-  ctx.lineTo(FIELD.width, baseY - 16);
-  ctx.stroke();
 }
 
 function drawKitchenNear(ctx, palette, cameraX, time) {
@@ -358,11 +214,34 @@ function drawKitchenNear(ctx, palette, cameraX, time) {
   const offset = -((cameraX * 0.42) % spacing);
   for (let index = -1; index < 5; index += 1) {
     const x = offset + index * spacing;
-    ctx.fillStyle = '#3a2018';
+    const body = ctx.createLinearGradient(x, FIELD.groundY - 178, x + 210, FIELD.groundY);
+    body.addColorStop(0, '#6b3a26');
+    body.addColorStop(0.55, '#5a3122');
+    body.addColorStop(1, '#3a2018');
+    ctx.fillStyle = body;
     ctx.fillRect(x, FIELD.groundY - 178, 210, 178);
-    ctx.fillStyle = '#5a3122';
-    ctx.fillRect(x + 8, FIELD.groundY - 168, 194, 160);
-    ctx.strokeStyle = 'rgba(240, 204, 125, 0.16)';
+    ctx.fillStyle = 'rgba(58, 35, 51, 0.42)';
+    ctx.fillRect(x + 4, FIELD.groundY - 168, 194, 160);
+
+    ctx.fillStyle = '#7a4a2c';
+    ctx.fillRect(x - 2, FIELD.groundY - 184, 214, 10);
+    ctx.strokeStyle = 'rgba(255, 178, 108, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 2, FIELD.groundY - 184);
+    ctx.lineTo(x + 212, FIELD.groundY - 184);
+    ctx.stroke();
+
+    for (let grain = 0; grain < 7; grain += 1) {
+      ctx.strokeStyle = grain % 2 === 0 ? 'rgba(58, 35, 51, 0.22)' : 'rgba(255, 205, 145, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, FIELD.groundY - 154 + grain * 19);
+      ctx.quadraticCurveTo(x + 104, FIELD.groundY - 158 + grain * 19, x + 196, FIELD.groundY - 150 + grain * 19);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(255, 224, 180, 0.34)';
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 18, FIELD.groundY - 152, 78, 58);
     ctx.strokeRect(x + 110, FIELD.groundY - 152, 78, 58);
@@ -373,7 +252,20 @@ function drawKitchenNear(ctx, palette, cameraX, time) {
     ctx.fill();
     ctx.fillStyle = 'rgba(255, 138, 61, 0.1)';
     ctx.fillRect(x + 18, FIELD.groundY - 152, 78, 58);
+    ctx.strokeStyle = 'rgba(255, 170, 100, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, FIELD.groundY - 168);
+    ctx.lineTo(x + 4, FIELD.groundY - 8);
+    ctx.stroke();
   }
+
+  const shadow = ctx.createLinearGradient(0, FIELD.groundY - 26, 0, FIELD.groundY);
+  shadow.addColorStop(0, 'rgba(58, 35, 51, 0.34)');
+  shadow.addColorStop(1, 'rgba(36, 26, 28, 0)');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, FIELD.groundY - 26, FIELD.width, 26);
+
   const rack = -((cameraX * 0.42) % 240);
   for (let index = -1; index < 8; index += 1) {
     const x = rack + index * 240;
@@ -395,134 +287,972 @@ function drawKitchenNear(ctx, palette, cameraX, time) {
   }
 }
 
+const MID_CACHE = new Map();
+const FENCE_CACHE = new Map();
+const FAR_GROUND_CACHE = new Map();
+const NEAR_GROUND_CACHE = new Map();
+
+function makeCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function stageCacheKey(prefix, ctx, stage) {
+  return `${prefix}:${stage.id}:${ctx.canvas.width}x${ctx.canvas.height}`;
+}
+
+function buildKitchenMid(g, palette, width) {
+  const wall = g.createLinearGradient(0, 120, 0, FIELD.groundY);
+  wall.addColorStop(0, palette.mid);
+  wall.addColorStop(0.58, '#5a3122');
+  wall.addColorStop(1, '#3a2018');
+  g.fillStyle = wall;
+  g.fillRect(0, 120, width, FIELD.groundY - 120);
+
+  const tile = 74;
+  g.strokeStyle = 'rgba(240, 204, 125, 0.12)';
+  g.lineWidth = 2;
+  for (let x = 0; x < width + tile; x += tile) {
+    g.beginPath();
+    g.moveTo(x, 120);
+    g.lineTo(x, FIELD.groundY);
+    g.stroke();
+  }
+  for (let y = 160; y < FIELD.groundY; y += tile) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(width, y);
+    g.stroke();
+  }
+
+  for (let patch = 0; patch < 44; patch += 1) {
+    g.fillStyle = patch % 2 === 0 ? 'rgba(255, 205, 145, 0.028)' : 'rgba(58, 35, 51, 0.035)';
+    g.beginPath();
+    g.ellipse(
+      hash01(patch * 4.1) * width,
+      150 + hash01(patch * 7.3) * 270,
+      24 + hash01(patch * 2.9) * 46,
+      12 + hash01(patch * 5.7) * 24,
+      hash01(patch) * 0.5,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+  for (let beamX = 0; beamX < width; beamX += 520) {
+    g.fillStyle = 'rgba(58, 35, 51, 0.16)';
+    g.fillRect(beamX, 120, 14, 310);
+    g.strokeStyle = 'rgba(255, 196, 130, 0.13)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(beamX, 120);
+    g.lineTo(beamX, 430);
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(58, 35, 51, 0.14)';
+  g.fillRect(0, 120, width, 12);
+
+  for (let herb = 0; herb < 5; herb += 1) {
+    const hx = 170 + herb * 480 + hash01(herb * 3.7) * 60;
+    const hy = 146 + hash01(herb * 5.1) * 20;
+    g.strokeStyle = 'rgba(91, 51, 32, 0.55)';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(hx, hy);
+    g.lineTo(hx, hy + 12);
+    g.stroke();
+    for (let leaf = 0; leaf < 5; leaf += 1) {
+      const angle = -0.5 + leaf * 0.24;
+      const length = 20 + hash01(herb * 7.1 + leaf) * 18;
+      g.save();
+      g.translate(hx, hy + 12);
+      g.rotate(angle);
+      const leafGradient = g.createLinearGradient(0, 0, 0, length);
+      leafGradient.addColorStop(0, '#5b3320');
+      leafGradient.addColorStop(0.55, '#4f6336');
+      leafGradient.addColorStop(1, '#7a4a2c');
+      g.fillStyle = leafGradient;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(-4, length * 0.45, 0, length);
+      g.quadraticCurveTo(4, length * 0.45, 0, 0);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(255, 196, 130, 0.16)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(0, 1);
+      g.lineTo(0, length - 2);
+      g.stroke();
+      g.restore();
+    }
+  }
+
+  for (let shelfX = -120; shelfX < width; shelfX += 520) {
+    g.fillStyle = '#4a2a1f';
+    g.fillRect(shelfX, 430, 360, 20);
+    g.fillStyle = '#6b3a26';
+    g.fillRect(shelfX, 450, 360, 120);
+    g.strokeStyle = 'rgba(240, 204, 125, 0.18)';
+    g.lineWidth = 2;
+    for (let shelf = 0; shelf < 2; shelf += 1) {
+      g.beginPath();
+      g.moveTo(shelfX + 12, 484 + shelf * 34);
+      g.lineTo(shelfX + 348, 484 + shelf * 34);
+      g.stroke();
+    }
+    for (let jar = 0; jar < 5; jar += 1) {
+      g.fillStyle = jar % 2 === 0 ? '#7a4a2c' : '#8f2f26';
+      g.beginPath();
+      g.roundRect(shelfX + 26 + jar * 62, 454 + (jar % 2) * 34, 26, 24, 5);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(255, 198, 130, 0.2)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(shelfX, 450);
+    g.lineTo(shelfX, 570);
+    g.stroke();
+  }
+
+  for (let x = -80; x < width; x += 360) {
+    g.strokeStyle = 'rgba(199, 204, 212, 0.52)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(x, 120);
+    g.lineTo(x, 196);
+    g.stroke();
+    g.fillStyle = 'rgba(58, 45, 42, 0.92)';
+    g.beginPath();
+    g.ellipse(x, 208, 26, 12, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(176, 201, 230, 0.28)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.ellipse(x, 208, 26, 12, 0, Math.PI, 0);
+    g.stroke();
+  }
+}
+
+function drawKitchenWindow(ctx, palette, cameraX) {
+  const winX = 930 - ((cameraX * 0.015) % 180);
+  const winY = 148;
+  const winW = 168;
+  const winH = 206;
+  const moonGlow = ctx.createRadialGradient(winX + winW / 2, winY + winH / 2, 18, winX + winW / 2, winY + winH / 2, 330);
+  moonGlow.addColorStop(0, 'rgba(143, 166, 200, 0.32)');
+  moonGlow.addColorStop(0.55, 'rgba(143, 166, 200, 0.12)');
+  moonGlow.addColorStop(1, 'rgba(143, 166, 200, 0)');
+  ctx.fillStyle = moonGlow;
+  ctx.fillRect(winX - 170, winY - 110, winW + 340, winH + 280);
+  ctx.fillStyle = 'rgba(22, 14, 12, 0.94)';
+  ctx.beginPath();
+  ctx.roundRect(winX - 9, winY - 9, winW + 18, winH + 18, 8);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(143, 166, 200, 0.3)';
+  ctx.fillRect(winX, winY, winW, winH);
+  ctx.fillStyle = 'rgba(143, 166, 200, 0.2)';
+  ctx.beginPath();
+  ctx.arc(winX + winW * 0.62, winY + winH * 0.32, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(22, 14, 12, 0.9)';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(winX + winW / 2, winY);
+  ctx.lineTo(winX + winW / 2, winY + winH);
+  ctx.moveTo(winX, winY + winH / 2);
+  ctx.lineTo(winX + winW, winY + winH / 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(176, 201, 230, 0.34)';
+  ctx.lineWidth = 2.2;
+  ctx.strokeRect(winX + 2, winY + 2, winW - 4, winH - 4);
+  ctx.fillStyle = 'rgba(143, 166, 200, 0.055)';
+  ctx.beginPath();
+  ctx.moveTo(winX + 8, winY + winH);
+  ctx.lineTo(winX + winW - 8, winY + winH);
+  ctx.lineTo(winX + winW + 160, FIELD.groundY);
+  ctx.lineTo(winX - 120, FIELD.groundY);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawConifer(g, x, baseY, height, width) {
+  const trunk = g.createLinearGradient(x - 3, baseY, x + 3, baseY);
+  trunk.addColorStop(0, '#6b4326');
+  trunk.addColorStop(0.5, '#4a2a1f');
+  trunk.addColorStop(1, '#3a2333');
+  g.fillStyle = trunk;
+  g.beginPath();
+  g.moveTo(x - 2.8, baseY);
+  g.quadraticCurveTo(x - 1.8, baseY - height * 0.28, x - 1.2, baseY - height * 0.42);
+  g.lineTo(x + 1.2, baseY - height * 0.42);
+  g.quadraticCurveTo(x + 1.8, baseY - height * 0.28, x + 2.8, baseY);
+  g.closePath();
+  g.fill();
+
+  const tiers = 4;
+  for (let tier = 0; tier < tiers; tier += 1) {
+    const t = tier / (tiers - 1);
+    const tierBase = baseY - height * 0.08 - t * height * 0.58;
+    const tierHeight = height * (0.46 - t * 0.08);
+    const tierWidth = width * (1 - t * 0.56);
+    const topY = tierBase - tierHeight;
+    const gradient = g.createLinearGradient(x - tierWidth * 0.5, topY, x + tierWidth * 0.5, tierBase);
+    gradient.addColorStop(0, '#7a4a5f');
+    gradient.addColorStop(0.45, '#5b3350');
+    gradient.addColorStop(1, '#3a2333');
+    g.fillStyle = gradient;
+    g.beginPath();
+    g.moveTo(x - tierWidth * 0.5, tierBase);
+    g.quadraticCurveTo(x - tierWidth * 0.26, tierBase - tierHeight * 0.55, x, topY);
+    g.quadraticCurveTo(x + tierWidth * 0.26, tierBase - tierHeight * 0.55, x + tierWidth * 0.5, tierBase);
+    for (let lobe = 0; lobe < 4; lobe += 1) {
+      const from = x + tierWidth * 0.5 - (lobe / 4) * tierWidth;
+      const to = x + tierWidth * 0.5 - ((lobe + 1) / 4) * tierWidth;
+      g.quadraticCurveTo((from + to) * 0.5, tierBase + tierHeight * 0.12, to, tierBase);
+    }
+    g.closePath();
+    g.fill();
+  }
+  g.strokeStyle = 'rgba(255, 196, 130, 0.34)';
+  g.lineWidth = 1.8;
+  g.beginPath();
+  g.moveTo(x - width * 0.48, baseY - height * 0.08);
+  g.quadraticCurveTo(x - width * 0.2, baseY - height * 0.42, x, baseY - height * 0.66);
+  g.stroke();
+}
+
+function drawDeciduous(g, x, baseY, height, width) {
+  const trunk = g.createLinearGradient(x - 5, baseY, x + 5, baseY);
+  trunk.addColorStop(0, '#7a4a2c');
+  trunk.addColorStop(0.5, '#5b3320');
+  trunk.addColorStop(1, '#3a2333');
+  g.fillStyle = trunk;
+  g.beginPath();
+  g.moveTo(x - 4.5, baseY);
+  g.quadraticCurveTo(x - 3, baseY - height * 0.25, x - 2.4, baseY - height * 0.44);
+  g.lineTo(x + 2.4, baseY - height * 0.44);
+  g.quadraticCurveTo(x + 3, baseY - height * 0.25, x + 4.5, baseY);
+  g.closePath();
+  g.fill();
+
+  const forkY = baseY - height * 0.42;
+  const branches = [
+    { x: x - width * 0.28, y: baseY - height * 0.68, w: 2.8 },
+    { x, y: baseY - height * 0.82, w: 2.4 },
+    { x: x + width * 0.27, y: baseY - height * 0.64, w: 2.6 },
+  ];
+  for (const branch of branches) {
+    g.strokeStyle = '#5b3320';
+    g.lineWidth = branch.w * 2;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x, forkY);
+    g.quadraticCurveTo((x + branch.x) * 0.5, branch.y + height * 0.06, branch.x, branch.y);
+    g.stroke();
+  }
+
+  const clusters = [
+    { x: x - width * 0.3, y: baseY - height * 0.68, r: width * 0.26 },
+    { x, y: baseY - height * 0.82, r: width * 0.29 },
+    { x: x + width * 0.3, y: baseY - height * 0.64, r: width * 0.24 },
+  ];
+  for (const cluster of clusters) {
+    const gradient = g.createRadialGradient(cluster.x - cluster.r * 0.3, cluster.y - cluster.r * 0.4, 2, cluster.x, cluster.y, cluster.r);
+    gradient.addColorStop(0, '#7a4a5f');
+    gradient.addColorStop(0.55, '#5b3350');
+    gradient.addColorStop(1, '#3a2333');
+    g.fillStyle = gradient;
+    g.beginPath();
+    g.ellipse(cluster.x, cluster.y, cluster.r, cluster.r * 0.82, -0.1, 0, Math.PI * 2);
+    g.ellipse(cluster.x - cluster.r * 0.45, cluster.y + cluster.r * 0.18, cluster.r * 0.6, cluster.r * 0.52, 0.2, 0, Math.PI * 2);
+    g.ellipse(cluster.x + cluster.r * 0.4, cluster.y + cluster.r * 0.2, cluster.r * 0.56, cluster.r * 0.5, -0.2, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(255, 196, 130, 0.3)';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.ellipse(cluster.x, cluster.y, cluster.r * 0.9, cluster.r * 0.72, -0.1, Math.PI * 0.65, Math.PI * 1.35);
+    g.stroke();
+  }
+}
+
+function buildStageMid(ctx, stage, palette) {
+  const key = stageCacheKey('mid', ctx, stage);
+  const cached = MID_CACHE.get(key);
+  if (cached) return cached;
+
+  if (stage.id === 'kitchen') {
+    const width = 2560;
+    const canvas = makeCanvas(width, FIELD.height);
+    buildKitchenMid(canvas.getContext('2d'), palette, width);
+    MID_CACHE.set(key, canvas);
+    return canvas;
+  }
+
+  if (stage.id === 'orchard') {
+    const width = 2580;
+    const canvas = makeCanvas(width, FIELD.height);
+    const g = canvas.getContext('2d');
+    for (let index = 0; index < 6; index += 1) {
+      const seed = index * 7.3;
+      drawOrchardTree(g, index * 430 + 120, FIELD.groundY - 26, 0.9 + hash01(seed * 3.1) * 0.28, palette, seed);
+    }
+    MID_CACHE.set(key, canvas);
+    return canvas;
+  }
+
+  const width = 3120;
+  const canvas = makeCanvas(width, FIELD.height);
+  const g = canvas.getContext('2d');
+  const treeBase = FIELD.groundY - 112;
+  for (let index = 0; index < 14; index += 1) {
+    const x = 24 + hash01(index * 5.3 + 0.7) * (width - 48);
+    if (Math.abs(x - 160) < 120 || Math.abs(x - 1720) < 120) continue;
+    const type = hash01(index * 2.9 + 3.1) > 0.52 ? 'deciduous' : 'conifer';
+    const height = 50 + hash01(index * 7.1) * 44;
+    const treeWidth = height * (type === 'deciduous' ? 0.58 : 0.4);
+    if (type === 'conifer') drawConifer(g, x, treeBase, height, treeWidth);
+    else drawDeciduous(g, x, treeBase, height, treeWidth);
+  }
+  drawBarn(g, 160, FIELD.groundY - 112, 1, palette);
+  drawBarn(g, 1720, FIELD.groundY - 112, 1, palette);
+  MID_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function drawStageMid(ctx, stage, palette, cameraX) {
+  const canvas = buildStageMid(ctx, stage, palette);
+  const depth = stage.id === 'orchard' ? 0.22 : stage.id === 'kitchen' ? 0.12 : 0.18;
+  let offset = -((cameraX * depth) % canvas.width);
+  if (offset > 0) offset -= canvas.width;
+  ctx.drawImage(canvas, offset, 0);
+  ctx.drawImage(canvas, offset + canvas.width, 0);
+}
+
+function buildFence(ctx, stage, palette) {
+  if (stage.id === 'kitchen') return null;
+  const key = stageCacheKey('fence', ctx, stage);
+  const cached = FENCE_CACHE.get(key);
+  if (cached) return cached;
+  const width = 2960;
+  const canvas = makeCanvas(width, FIELD.height);
+  const g = canvas.getContext('2d');
+  const spacing = 148;
+  const baseY = FIELD.groundY - 30;
+  g.strokeStyle = palette.fence;
+  g.fillStyle = palette.fence;
+  g.lineWidth = 5;
+  for (let x = 0; x < width; x += spacing) {
+    g.fillRect(x, baseY - 44, 8, 52);
+    g.strokeStyle = 'rgba(255, 198, 130, 0.28)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x, baseY - 42);
+    g.lineTo(x, baseY + 4);
+    g.stroke();
+  }
+  g.strokeStyle = palette.fence;
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(0, baseY - 32);
+  g.lineTo(width, baseY - 32);
+  g.moveTo(0, baseY - 14);
+  g.lineTo(width, baseY - 14);
+  g.stroke();
+  g.strokeStyle = palette.fenceLight;
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(0, baseY - 34);
+  g.lineTo(width, baseY - 34);
+  g.moveTo(0, baseY - 16);
+  g.lineTo(width, baseY - 16);
+  g.stroke();
+  FENCE_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function drawFenceLayer(ctx, stage, palette, cameraX) {
+  const canvas = buildFence(ctx, stage, palette);
+  if (!canvas) return;
+  let offset = -((cameraX * 0.36) % canvas.width);
+  if (offset > 0) offset -= canvas.width;
+  ctx.drawImage(canvas, offset, 0);
+  ctx.drawImage(canvas, offset + canvas.width, 0);
+}
+
+function buildFarGround(ctx, stage, palette) {
+  const key = stageCacheKey('far', ctx, stage);
+  const cached = FAR_GROUND_CACHE.get(key);
+  if (cached) return cached;
+  const width = 2560;
+  const height = 240;
+  const canvas = makeCanvas(width, height);
+  const g = canvas.getContext('2d');
+  if (stage.id === 'kitchen') {
+    const floor = g.createLinearGradient(0, 0, 0, height);
+    floor.addColorStop(0, '#6b3a26');
+    floor.addColorStop(0.55, '#4a2a1f');
+    floor.addColorStop(1, '#2a1712');
+    g.fillStyle = floor;
+    g.fillRect(0, 0, width, height);
+    g.strokeStyle = 'rgba(240, 204, 125, 0.14)';
+    g.lineWidth = 2;
+    for (let x = -200; x < width + 200; x += 150) {
+      g.beginPath();
+      g.moveTo(x, height);
+      g.lineTo(1180, 8);
+      g.stroke();
+    }
+    for (let y = 18; y < height; y += 30) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(width, y);
+      g.stroke();
+    }
+  } else {
+    const field = g.createLinearGradient(0, 0, 0, height);
+    field.addColorStop(0, '#f0cc7d');
+    field.addColorStop(0.18, '#e8a13a');
+    field.addColorStop(0.48, '#c8772a');
+    field.addColorStop(0.78, '#7a4a2c');
+    field.addColorStop(1, '#3a241c');
+    g.fillStyle = field;
+    g.fillRect(0, 0, width, height);
+
+    const vpX = 300;
+    const vpY = 12;
+    g.lineWidth = 1.8;
+    for (let row = 0; row < 22; row += 1) {
+      const xBottom = row * 128 - 60;
+      g.strokeStyle = row % 2 === 0 ? 'rgba(91, 51, 32, 0.16)' : 'rgba(255, 224, 172, 0.1)';
+      g.beginPath();
+      g.moveTo(xBottom, height);
+      g.quadraticCurveTo(xBottom * 0.42 + vpX * 0.58, height * 0.52, vpX, vpY);
+      g.stroke();
+    }
+
+    g.strokeStyle = 'rgba(255, 224, 172, 0.13)';
+    g.lineWidth = 1.5;
+    for (let comb = 0; comb < 90; comb += 1) {
+      const x = hash01(comb * 3.1) * width;
+      const y = 18 + hash01(comb * 5.7) * 170;
+      const length = 10 + hash01(comb * 2.3) * 28;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + length * 0.5, y - 3, x + length, y + 1);
+      g.stroke();
+    }
+
+    g.fillStyle = 'rgba(255, 205, 145, 0.13)';
+    g.fillRect(0, 0, width, 10);
+
+    for (let stook = 0; stook < 5; stook += 1) {
+      const x = 90 + stook * 520 + hash01(stook * 7.7) * 160;
+      const y = 38 + hash01(stook * 3.3) * 22;
+      const w = 24 + hash01(stook * 4.9) * 12;
+      const h = 16 + hash01(stook * 6.1) * 10;
+      g.fillStyle = 'rgba(91, 51, 32, 0.22)';
+      g.beginPath();
+      g.ellipse(x + 8, y + h * 0.9, w * 0.7, h * 0.28, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#c8772a';
+      g.beginPath();
+      g.ellipse(x, y, w, h, 0, Math.PI, Math.PI * 2);
+      g.lineTo(x + w, y + h);
+      g.lineTo(x - w, y + h);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#f0cc7d';
+      g.beginPath();
+      g.ellipse(x - w * 0.24, y - h * 0.32, w * 0.42, h * 0.22, -0.2, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = 'rgba(58, 35, 51, 0.38)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(x - w * 0.5, y + h * 0.4);
+      g.lineTo(x + w * 0.5, y + h * 0.4);
+      g.stroke();
+    }
+
+    for (let post = 0; post < 7; post += 1) {
+      const x = 140 + post * 360 + hash01(post * 5.1) * 80;
+      const y = 30 + hash01(post * 2.7) * 18;
+      g.fillStyle = 'rgba(58, 35, 51, 0.55)';
+      g.fillRect(x, y, 3, 18);
+      g.strokeStyle = 'rgba(255, 196, 130, 0.26)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, y + 18);
+      g.stroke();
+    }
+  }
+  FAR_GROUND_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function drawFarGround(ctx, stage, palette, cameraX) {
+  const canvas = buildFarGround(ctx, stage, palette);
+  const top = stage.id === 'kitchen' ? 460 : 500;
+  const depth = stage.id === 'kitchen' ? 0.5 : 0.62;
+  let offset = -((cameraX * depth) % canvas.width);
+  if (offset > 0) offset -= canvas.width;
+  ctx.drawImage(canvas, offset, top);
+  ctx.drawImage(canvas, offset + canvas.width, top);
+}
+
+function buildNearGround(ctx, stage, palette) {
+  const key = stageCacheKey('near', ctx, stage);
+  const cached = NEAR_GROUND_CACHE.get(key);
+  if (cached) return cached;
+  const width = 2560;
+  const height = 130;
+  const canvas = makeCanvas(width, height);
+  const g = canvas.getContext('2d');
+  if (stage.id === 'kitchen') {
+    const floor = g.createLinearGradient(0, 0, 0, height);
+    floor.addColorStop(0, '#5a3122');
+    floor.addColorStop(1, '#1d0f0c');
+    g.fillStyle = floor;
+    g.fillRect(0, 0, width, height);
+    g.strokeStyle = 'rgba(240, 204, 125, 0.16)';
+    g.lineWidth = 2;
+    for (let x = -80; x < width + 80; x += 96) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x - 40, height);
+      g.stroke();
+    }
+    for (let y = 16; y < height; y += 32) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(width, y);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255, 138, 61, 0.14)';
+    g.fillRect(0, 0, width, 7);
+    for (let reflection = 0; reflection < 7; reflection += 1) {
+      const x = 180 + reflection * 360;
+      const glow = g.createRadialGradient(x, 10, 2, x, 10, 110);
+      glow.addColorStop(0, 'rgba(255, 170, 100, 0.16)');
+      glow.addColorStop(0.55, 'rgba(255, 138, 61, 0.07)');
+      glow.addColorStop(1, 'rgba(255, 138, 61, 0)');
+      g.fillStyle = glow;
+      g.beginPath();
+      g.ellipse(x, 12, 110, 22, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (let chip = 0; chip < 34; chip += 1) {
+      const x = hash01(chip * 3.7) * width;
+      const y = 22 + hash01(chip * 5.9) * 92;
+      g.fillStyle = chip % 3 === 0 ? 'rgba(58, 35, 51, 0.2)' : 'rgba(255, 205, 145, 0.08)';
+      g.beginPath();
+      g.ellipse(x, y, 2 + hash01(chip * 2.1) * 5, 1 + hash01(chip * 4.3) * 2, hash01(chip) * 0.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(58, 35, 51, 0.16)';
+    g.lineWidth = 1.2;
+    for (let scuff = 0; scuff < 14; scuff += 1) {
+      const x = hash01(scuff * 6.1) * width;
+      const y = 30 + hash01(scuff * 8.3) * 80;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + 12, y - 3, x + 24, y + 1);
+      g.stroke();
+    }
+  } else {
+    const bank = g.createLinearGradient(0, 0, 0, height);
+    bank.addColorStop(0, palette.soil);
+    bank.addColorStop(0.55, palette.soilDark);
+    bank.addColorStop(1, '#1b100d');
+    g.fillStyle = bank;
+    g.fillRect(0, 0, width, height);
+
+    const pathTop = 16;
+    const pathBottom = 78;
+    const path = g.createLinearGradient(0, pathTop, 0, pathBottom);
+    path.addColorStop(0, palette.groundTop);
+    path.addColorStop(0.42, palette.groundMid);
+    path.addColorStop(1, palette.soil);
+    g.fillStyle = path;
+    g.beginPath();
+    g.moveTo(0, pathTop);
+    for (let x = 0; x <= width; x += 20) {
+      g.lineTo(x, pathTop + Math.sin((x * Math.PI * 2 * 3) / width) * 4);
+    }
+    for (let x = width; x >= 0; x -= 20) {
+      g.lineTo(x, pathBottom + Math.sin((x * Math.PI * 2 * 2) / width + 1.2) * 6);
+    }
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = 'rgba(255, 210, 140, 0.12)';
+    g.beginPath();
+    g.moveTo(0, pathTop + 4);
+    for (let x = 0; x <= width; x += 24) {
+      g.lineTo(x, pathTop + 8 + Math.sin((x * Math.PI * 2 * 3) / width) * 3);
+    }
+    g.lineTo(width, pathTop + 20);
+    for (let x = width; x >= 0; x -= 24) {
+      g.lineTo(x, pathTop + 14 + Math.sin((x * Math.PI * 2 * 3) / width) * 3);
+    }
+    g.closePath();
+    g.fill();
+
+    for (let mark = 0; mark < 28; mark += 1) {
+      const x = hash01(mark * 3.7) * width;
+      const y = pathTop + 14 + hash01(mark * 5.9) * 42;
+      const size = 2 + (y / pathBottom) * 5;
+      g.strokeStyle = 'rgba(48, 28, 20, 0.36)';
+      g.lineWidth = 1.6 + size * 0.2;
+      g.beginPath();
+      g.ellipse(x, y, size, size * 0.45, 0.2, 0, Math.PI * 2);
+      g.stroke();
+    }
+
+    for (let leaf = 0; leaf < 16; leaf += 1) {
+      const x = hash01(leaf * 4.3) * width;
+      const y = 92 + hash01(leaf * 7.1) * 30;
+      g.save();
+      g.translate(x, y);
+      g.rotate(hash01(leaf * 2.1) * Math.PI);
+      g.fillStyle = leaf % 3 === 0 ? COLORS.amber : leaf % 3 === 1 ? COLORS.burnt : palette.leaf;
+      g.beginPath();
+      g.ellipse(0, 0, 5 + hash01(leaf) * 4, 2.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = 'rgba(255, 198, 130, 0.3)';
+      g.lineWidth = 1;
+      g.stroke();
+      g.restore();
+    }
+    for (let stone = 0; stone < 9; stone += 1) {
+      const x = 130 + hash01(stone * 6.3) * (width - 260);
+      const y = 104 + hash01(stone * 8.7) * 18;
+      g.fillStyle = 'rgba(62, 52, 48, 0.9)';
+      g.beginPath();
+      g.ellipse(x, y, 5 + hash01(stone) * 6, 3 + hash01(stone * 2.1) * 3, 0.2, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = 'rgba(255, 198, 130, 0.22)';
+      g.lineWidth = 1.2;
+      g.stroke();
+    }
+
+    const vineX = 760;
+    g.strokeStyle = '#4f6336';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(vineX - 80, 124);
+    g.quadraticCurveTo(vineX - 20, 96, vineX + 46, 116);
+    g.quadraticCurveTo(vineX + 92, 128, vineX + 120, 108);
+    g.stroke();
+    g.fillStyle = '#6d7d3f';
+    for (let leaf = 0; leaf < 6; leaf += 1) {
+      g.beginPath();
+      g.ellipse(vineX - 52 + leaf * 34, 112 + Math.sin(leaf) * 8, 10, 5, leaf * 0.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#c56a25';
+    g.beginPath();
+    g.ellipse(vineX + 10, 120, 13, 9, 0.1, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(255, 198, 130, 0.32)';
+    g.lineWidth = 1.4;
+    g.stroke();
+
+  }
+  NEAR_GROUND_CACHE.set(key, canvas);
+  return canvas;
+}
+
+function drawNearGround(ctx, stage, palette, cameraX) {
+  const canvas = buildNearGround(ctx, stage, palette);
+  let offset = -(cameraX % canvas.width);
+  if (offset > 0) offset -= canvas.width;
+  const top = 590;
+  ctx.drawImage(canvas, offset, top);
+  ctx.drawImage(canvas, offset + canvas.width, top);
+}
+
+function drawGroundShadows(ctx, stage, palette, cameraX) {
+  if (stage.id === 'farm' || stage.id === 'orchard') {
+    const fenceOffset = -((cameraX * 0.36) % 148);
+    for (let index = -1; index < 11; index += 1) {
+      const x = fenceOffset + index * 148;
+      drawCastShadow(ctx, x + 6, FIELD.groundY - 30, 62, 12, 0.26);
+    }
+  }
+  if (stage.id === 'farm') {
+    const offset = -((cameraX * 0.18) % 1560);
+    for (let index = -1; index < 3; index += 1) {
+      const x = offset + index * 1560 + 160;
+      drawCastShadow(ctx, x - 92, FIELD.groundY - 112, 220, 54, 0.3);
+    }
+  }
+}
+
 export function drawBackdrop(ctx, stageIndex, cameraX, time, options = {}) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageIndex))];
   const palette = STAGE_PALETTES[stage.palette];
-  drawSky(ctx, palette, cameraX, time, stage.palette === 'kitchen' ? 'kitchen' : 'dusk', options.sunX ?? null);
-  drawHills(ctx, palette, cameraX, time);
-  if (stage.id === 'farm') {
-    drawFarmMid(ctx, palette, cameraX, time);
-    drawFenceLine(ctx, palette, cameraX);
-  } else if (stage.id === 'orchard') {
-    drawOrchardMid(ctx, palette, cameraX, time);
-    drawFenceLine(ctx, palette, cameraX);
-  } else {
-    drawKitchenMid(ctx, palette, cameraX, time);
+  drawAtmosphereSky(ctx, stageIndex, cameraX, time, options);
+  drawRidges(ctx, stageIndex, cameraX, time);
+  drawFarGround(ctx, stage, palette, cameraX);
+  drawStageMid(ctx, stage, palette, cameraX);
+  drawFenceLayer(ctx, stage, palette, cameraX);
+  if (stage.id === 'kitchen') {
+    drawKitchenWindow(ctx, palette, cameraX);
     drawKitchenNear(ctx, palette, cameraX, time);
   }
+  drawHaze(ctx, stageIndex, cameraX, time);
   return palette;
 }
 
 export function drawGroundBand(ctx, stageIndex, cameraX, time) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageIndex))];
   const palette = STAGE_PALETTES[stage.palette];
-  const y = FIELD.groundY;
-  const soil = ctx.createLinearGradient(0, y, 0, FIELD.height);
-  soil.addColorStop(0, palette.soil);
-  soil.addColorStop(1, palette.soilDark);
-  ctx.fillStyle = soil;
-  ctx.fillRect(0, y, FIELD.width, FIELD.height - y);
-
+  drawNearGround(ctx, stage, palette, cameraX);
   if (stage.id === 'kitchen') {
-    ctx.fillStyle = '#6b3a26';
-    ctx.fillRect(0, y, FIELD.width, 10);
-    ctx.fillStyle = '#4a2a1f';
-    ctx.fillRect(0, y + 10, FIELD.width, FIELD.height - y - 10);
-    const tile = 64;
-    const offset = -(cameraX % tile);
-    ctx.strokeStyle = 'rgba(240, 204, 125, 0.16)';
-    ctx.lineWidth = 2;
-    for (let x = offset; x < FIELD.width + tile; x += tile) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 26, FIELD.height);
-      ctx.stroke();
-    }
-    for (let row = 0; row < 3; row += 1) {
-      const rowY = y + 14 + row * 20;
-      ctx.beginPath();
-      ctx.moveTo(0, rowY);
-      ctx.lineTo(FIELD.width, rowY);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(255, 138, 61, 0.12)';
-    ctx.fillRect(0, y + 10, FIELD.width, 6);
-    return;
-  }
-
-  ctx.fillStyle = palette.groundTop;
-  ctx.fillRect(0, y, FIELD.width, 14);
-  ctx.fillStyle = palette.groundMid;
-  ctx.fillRect(0, y + 14, FIELD.width, 10);
-  ctx.fillStyle = palette.groundTop;
-  ctx.fillRect(0, y + 24, FIELD.width, 4);
-
-  const offset = -(cameraX % 48);
-  ctx.strokeStyle = 'rgba(122, 82, 32, 0.5)';
-  ctx.lineWidth = 2;
-  for (let x = offset - 48; x < FIELD.width + 48; x += 48) {
+    const winX = 930 - ((cameraX * 0.015) % 180) + 84;
+    const windowPool = ctx.createRadialGradient(winX, 628, 8, winX, 628, 230);
+    windowPool.addColorStop(0, 'rgba(143, 166, 200, 0.12)');
+    windowPool.addColorStop(0.55, 'rgba(143, 166, 200, 0.05)');
+    windowPool.addColorStop(1, 'rgba(143, 166, 200, 0)');
+    ctx.fillStyle = windowPool;
     ctx.beginPath();
-    ctx.moveTo(x, y + 2);
-    ctx.lineTo(x + 12, y + 16);
-    ctx.stroke();
+    ctx.ellipse(winX, 640, 230, 44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const ovenPool = ctx.createRadialGradient(520, 636, 8, 520, 636, 210);
+    ovenPool.addColorStop(0, 'rgba(255, 138, 61, 0.18)');
+    ovenPool.addColorStop(0.55, 'rgba(255, 138, 61, 0.07)');
+    ovenPool.addColorStop(1, 'rgba(255, 138, 61, 0)');
+    ctx.fillStyle = ovenPool;
     ctx.beginPath();
-    ctx.moveTo(x + 22, y + 4);
-    ctx.lineTo(x + 32, y + 13);
-    ctx.stroke();
-  }
-
-  const soilOffset = -(cameraX % 96);
-  ctx.strokeStyle = 'rgba(240, 204, 125, 0.12)';
-  ctx.lineWidth = 2;
-  for (let x = soilOffset - 96; x < FIELD.width + 96; x += 96) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + 36);
-    ctx.lineTo(x + 34, y + 44);
-    ctx.moveTo(x + 14, y + 56);
-    ctx.lineTo(x + 52, y + 62);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(36, 26, 28, 0.22)';
-  ctx.lineWidth = 3;
-  for (let x = soilOffset - 40; x < FIELD.width + 40; x += 96) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + 70);
-    ctx.lineTo(x + 46, y + 74);
-    ctx.stroke();
+    ctx.ellipse(520, 648, 210, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
 function drawForeground(ctx, stageIndex, cameraX, time) {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageIndex))];
   if (stage.id === 'kitchen') {
-    ctx.fillStyle = 'rgba(255, 138, 61, 0.05)';
-    for (let index = 0; index < 5; index += 1) {
-      const x = (index * 320 - cameraX * 0.5 + time * 8) % (FIELD.width + 200);
+    ctx.save();
+    ctx.fillStyle = 'rgba(58, 35, 51, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(24, 720, 230, 170, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(1256, 720, 210, 150, 0.16, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pan = (x, y, radius, handleX, handleY) => {
+      ctx.strokeStyle = 'rgba(48, 28, 42, 0.96)';
+      ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.ellipse(x, FIELD.height - 30, 120, 20, 0, 0, Math.PI * 2);
+      ctx.moveTo(x + radius * 0.55, y - radius * 0.45);
+      ctx.lineTo(handleX, handleY);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(58, 35, 51, 0.98)';
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
-    }
+      ctx.strokeStyle = 'rgba(255, 188, 120, 0.22)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, radius - 2, Math.PI * 0.58, Math.PI * 1.32);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 170, 100, 0.06)';
+      ctx.beginPath();
+      ctx.ellipse(x - radius * 0.24, y - radius * 0.28, radius * 0.4, radius * 0.22, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    pan(1228, 706, 66, 1120, 574);
+    ctx.save();
+    ctx.translate(1196, 118);
+    ctx.rotate(0.08);
+    ctx.strokeStyle = 'rgba(48, 28, 42, 0.95)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, -80);
+    ctx.lineTo(0, 26);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(58, 35, 51, 0.98)';
+    ctx.beginPath();
+    ctx.roundRect(-8, -4, 16, 42, 4);
+    ctx.fill();
+    const steel = ctx.createLinearGradient(-34, 26, 34, 86);
+    steel.addColorStop(0, 'rgba(160, 174, 188, 0.95)');
+    steel.addColorStop(0.5, 'rgba(96, 108, 120, 0.95)');
+    steel.addColorStop(1, 'rgba(48, 56, 64, 0.95)');
+    ctx.fillStyle = steel;
+    ctx.beginPath();
+    ctx.moveTo(-10, 34);
+    ctx.quadraticCurveTo(26, 38, 40, 64);
+    ctx.quadraticCurveTo(30, 86, -6, 76);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 246, 226, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 38);
+    ctx.quadraticCurveTo(24, 42, 36, 62);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 246, 226, 0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(20, 58);
+    ctx.lineTo(36, 64);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
     return;
   }
-  const spacing = 128;
-  const offset = -((cameraX * 1.18) % spacing);
-  ctx.fillStyle = 'rgba(28, 20, 18, 0.85)';
-  for (let index = -1; index < 12; index += 1) {
-    const x = offset + index * spacing;
-    const sway = Math.sin(time * 2.2 + index) * 3;
+
+  ctx.save();
+  const leftHaze = ctx.createRadialGradient(0, 720, 10, 0, 720, 240);
+  leftHaze.addColorStop(0, 'rgba(58, 35, 51, 0.42)');
+  leftHaze.addColorStop(0.6, 'rgba(58, 35, 51, 0.18)');
+  leftHaze.addColorStop(1, 'rgba(58, 35, 51, 0)');
+  ctx.fillStyle = leftHaze;
+  ctx.beginPath();
+  ctx.ellipse(0, 720, 240, 170, -0.16, 0, Math.PI * 2);
+  ctx.fill();
+  const rightHaze = ctx.createRadialGradient(FIELD.width, 720, 10, FIELD.width, 720, 230);
+  rightHaze.addColorStop(0, 'rgba(58, 35, 51, 0.42)');
+  rightHaze.addColorStop(0.6, 'rgba(58, 35, 51, 0.18)');
+  rightHaze.addColorStop(1, 'rgba(58, 35, 51, 0)');
+  ctx.fillStyle = rightHaze;
+  ctx.beginPath();
+  ctx.ellipse(FIELD.width, 720, 230, 160, 0.16, 0, Math.PI * 2);
+  ctx.fill();
+
+  const drawBlade = (baseX, baseY, height, lean, widthBase, seed) => {
+    const sway = Math.sin(time * 1.35 + seed) * 3.5;
+    const tipX = baseX + lean + sway;
+    const tipY = baseY - height;
+    const baseLeft = baseX - widthBase * 0.5;
+    const baseRight = baseX + widthBase * 0.5;
+    const blade = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
+    blade.addColorStop(0, '#3a2333');
+    blade.addColorStop(0.5, '#5b3320');
+    blade.addColorStop(0.82, '#7a4a2c');
+    blade.addColorStop(1, '#8a4a2a');
+    ctx.fillStyle = blade;
     ctx.beginPath();
-    ctx.moveTo(x, FIELD.height);
-    ctx.quadraticCurveTo(x + 4 + sway, FIELD.height - 22, x - 8 + sway, FIELD.height - 36);
-    ctx.quadraticCurveTo(x + 4, FIELD.height - 24, x + 8, FIELD.height);
+    ctx.moveTo(baseLeft, baseY);
+    ctx.quadraticCurveTo(baseX + lean * 0.22 - widthBase * 0.38, baseY - height * 0.56, tipX - 1.5, tipY);
+    ctx.quadraticCurveTo(baseX + lean * 0.22 + widthBase * 0.38, baseY - height * 0.56, baseRight, baseY);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 196, 130, 0.22)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(x + 16, FIELD.height);
-    ctx.quadraticCurveTo(x + 20 + sway, FIELD.height - 16, x + 10 + sway, FIELD.height - 28);
-    ctx.quadraticCurveTo(x + 26, FIELD.height - 18, x + 30, FIELD.height);
+    ctx.moveTo(baseLeft + 1, baseY - 4);
+    ctx.quadraticCurveTo(baseX + lean * 0.18 - widthBase * 0.28, baseY - height * 0.56, tipX - 1, tipY + 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(36, 26, 28, 0.28)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(baseRight - 1, baseY - 4);
+    ctx.quadraticCurveTo(baseX + lean * 0.24 + widthBase * 0.26, baseY - height * 0.54, tipX + 1, tipY + 2);
+    ctx.stroke();
+
+    const head = ctx.createLinearGradient(tipX, tipY + 4, tipX, tipY - 24);
+    head.addColorStop(0, '#5b3320');
+    head.addColorStop(0.55, '#8a4a2a');
+    head.addColorStop(1, '#e8a13a');
+    ctx.fillStyle = head;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY + 5);
+    ctx.quadraticCurveTo(tipX - 4.6 + lean * 0.08, tipY - 8, tipX + lean * 0.14, tipY - 23);
+    ctx.quadraticCurveTo(tipX + 5.2 + lean * 0.08, tipY - 8, tipX, tipY + 5);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 205, 140, 0.28)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(tipX - 2, tipY - 4);
+    ctx.quadraticCurveTo(tipX - 1, tipY - 12, tipX + lean * 0.1, tipY - 20);
+    ctx.stroke();
+    for (let grain = 0; grain < 3; grain += 1) {
+      ctx.strokeStyle = 'rgba(58, 35, 51, 0.34)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(tipX - 3 + grain * 2, tipY - 8 - grain * 4);
+      ctx.quadraticCurveTo(tipX + 2, tipY - 6 - grain * 4, tipX + 4, tipY - 4 - grain * 4);
+      ctx.stroke();
+    }
+  };
+
+  for (let index = 0; index < 7; index += 1) {
+    const x = 6 + index * 17 + hash01(index * 3.1) * 8;
+    drawBlade(x, 722, 130 + hash01(index * 4.7) * 110, 10 + index * 3.2, 10 + hash01(index * 2.3) * 6, index * 1.7);
   }
+  for (let index = 0; index < 7; index += 1) {
+    const x = FIELD.width - 6 - index * 17 - hash01(index * 5.3) * 8;
+    drawBlade(x, 722, 130 + hash01(index * 2.9) * 110, -10 - index * 3.2, 10 + hash01(index * 4.1) * 6, index * 2.3 + 7);
+  }
+
+  if (stage.id === 'farm') {
+    ctx.save();
+    ctx.translate(46, 720);
+    for (let stalk = 0; stalk < 8; stalk += 1) {
+      const lean = -22 + stalk * 6;
+      const height = 170 + hash01(stalk * 3.1) * 80;
+      ctx.strokeStyle = 'rgba(48, 28, 42, 0.96)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(lean * 0.4, -height * 0.55, lean, -height);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(64, 39, 54, 0.98)';
+      ctx.beginPath();
+      ctx.ellipse(lean, -height + 8, 7, 22, lean * 0.01, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 196, 130, 0.24)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(lean - 2, -height + 8, 4, 18, 0, Math.PI * 0.55, Math.PI * 1.35);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(48, 28, 42, 0.96)';
+    ctx.beginPath();
+    ctx.moveTo(86, 720);
+    ctx.quadraticCurveTo(76, 610, 44, 488);
+    ctx.lineTo(56, 484);
+    ctx.quadraticCurveTo(94, 606, 104, 720);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 196, 130, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(86, 718);
+    ctx.quadraticCurveTo(76, 610, 46, 490);
+    ctx.stroke();
+    ctx.restore();
+  } else if (stage.id === 'orchard') {
+    ctx.save();
+    ctx.translate(-10, 42);
+    ctx.strokeStyle = 'rgba(48, 28, 42, 0.94)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(0, 20);
+    ctx.quadraticCurveTo(100, 8, 220, 54);
+    ctx.stroke();
+    for (let leaf = 0; leaf < 8; leaf += 1) {
+      const lx = 24 + leaf * 26;
+      const ly = 18 + Math.sin(leaf * 1.3) * 18;
+      ctx.fillStyle = leaf % 2 === 0 ? 'rgba(64, 39, 54, 0.96)' : 'rgba(82, 48, 70, 0.94)';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 14, 7, -0.4 + leaf * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 196, 130, 0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 function drawCorn(ctx, corn, cameraX, time) {
@@ -533,32 +1263,52 @@ function drawCorn(ctx, corn, cameraX, time) {
   const cy = corn.y + corn.h / 2 + bob;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(Math.sin(time * 2.4 + corn.phase) * 0.18);
-  ctx.shadowColor = 'rgba(255, 207, 92, 0.55)';
-  ctx.shadowBlur = 12;
-  const lobes = [
-    { x: -6, y: 1, rx: 6, ry: 10, rot: -0.5 },
-    { x: 6, y: 1, rx: 6, ry: 10, rot: 0.5 },
-    { x: 0, y: -5, rx: 6, ry: 10, rot: 0 },
-  ];
-  for (let index = 0; index < lobes.length; index += 1) {
-    const lobe = lobes[index];
-    const gradient = ctx.createLinearGradient(lobe.x - 6, lobe.y - 10, lobe.x + 6, lobe.y + 10);
-    gradient.addColorStop(0, '#ffcf5c');
-    gradient.addColorStop(0.5, COLORS.amber);
-    gradient.addColorStop(1, '#c07a24');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.ellipse(lobe.x, lobe.y, lobe.rx, lobe.ry, lobe.rot, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(122, 74, 44, 0.7)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-  }
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255, 246, 226, 0.75)';
+  ctx.rotate(Math.sin(time * 2.4 + corn.phase) * 0.16);
+  const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+  halo.addColorStop(0, 'rgba(255, 207, 92, 0.36)');
+  halo.addColorStop(1, 'rgba(255, 207, 92, 0)');
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.ellipse(-2, -8, 2.4, 4.6, -0.3, 0, Math.PI * 2);
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6d7d3f';
+  ctx.beginPath();
+  ctx.moveTo(-2, 10);
+  ctx.quadraticCurveTo(-18, 2, -14, -12);
+  ctx.quadraticCurveTo(-4, -8, -1, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8a9a52';
+  ctx.beginPath();
+  ctx.moveTo(2, 10);
+  ctx.quadraticCurveTo(17, 3, 14, -11);
+  ctx.quadraticCurveTo(4, -7, 1, 4);
+  ctx.closePath();
+  ctx.fill();
+  const cob = ctx.createLinearGradient(-9, -12, 9, 12);
+  cob.addColorStop(0, '#ffcf5c');
+  cob.addColorStop(0.55, COLORS.amber);
+  cob.addColorStop(1, '#b5651d');
+  ctx.fillStyle = cob;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(122, 74, 44, 0.55)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  for (let row = -3; row <= 3; row += 1) {
+    for (let col = -1; col <= 1; col += 1) {
+      const kx = col * 4.2 + (row % 2) * 1.4;
+      const ky = row * 3.4;
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#ffe08a' : '#e8a13a';
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 1.9, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = 'rgba(255, 246, 226, 0.62)';
+  ctx.beginPath();
+  ctx.ellipse(-2.5, -6, 2, 4, -0.3, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -571,31 +1321,48 @@ function drawWishbone(ctx, wishbone, cameraX, time) {
   const cy = wishbone.y + wishbone.h / 2 + bob;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(Math.sin(time * 1.8 + wishbone.phase) * 0.16);
-  ctx.shadowColor = 'rgba(255, 207, 92, 0.9)';
-  ctx.shadowBlur = 22;
-  ctx.strokeStyle = COLORS.cream;
-  ctx.lineWidth = 7;
+  ctx.rotate(Math.sin(time * 1.8 + wishbone.phase) * 0.14);
+  const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 32);
+  halo.addColorStop(0, 'rgba(255, 207, 92, 0.42)');
+  halo.addColorStop(0.55, 'rgba(255, 207, 92, 0.12)');
+  halo.addColorStop(1, 'rgba(255, 207, 92, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 32, 0, Math.PI * 2);
+  ctx.fill();
+  const bone = ctx.createLinearGradient(-16, -20, 16, 14);
+  bone.addColorStop(0, '#fff6e2');
+  bone.addColorStop(0.6, COLORS.cream);
+  bone.addColorStop(1, '#d9b878');
+  ctx.strokeStyle = bone;
+  ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(0, 14);
-  ctx.lineTo(0, 2);
-  ctx.quadraticCurveTo(-4, -12, -15, -18);
-  ctx.moveTo(0, 2);
-  ctx.quadraticCurveTo(4, -12, 15, -18);
+  ctx.lineTo(0, 3);
+  ctx.quadraticCurveTo(-5, -10, -15, -18);
+  ctx.moveTo(0, 3);
+  ctx.quadraticCurveTo(5, -10, 15, -18);
   ctx.stroke();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = '#e8c07a';
+  ctx.strokeStyle = 'rgba(255, 246, 226, 0.8)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, 12);
-  ctx.lineTo(0, 3);
+  ctx.lineTo(0, 4);
+  ctx.quadraticCurveTo(-4, -8, -13, -16);
   ctx.stroke();
   ctx.fillStyle = COLORS.gold;
   ctx.beginPath();
   ctx.arc(-15, -18, 3.4, 0, Math.PI * 2);
   ctx.arc(15, -18, 3.4, 0, Math.PI * 2);
   ctx.fill();
+  for (let mote = 0; mote < 5; mote += 1) {
+    const life = ((time * 0.35 + mote * 0.2) % 1);
+    ctx.fillStyle = `rgba(255, 207, 92, ${(1 - life) * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(-12 + mote * 6 + Math.sin(time + mote) * 3, 10 - life * 42, 1.2 + (1 - life) * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -744,6 +1511,8 @@ export function createRenderer(canvas) {
     ctx.translate(shakeX, shakeY);
     const palette = drawBackdrop(ctx, state.stageIndex, cameraX, time);
     drawGroundBand(ctx, state.stageIndex, cameraX, time);
+    const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, state.stageIndex))];
+    drawGroundShadows(ctx, stage, palette, cameraX);
 
     const course = state.stages[state.stageIndex];
     if (course) {
@@ -760,12 +1529,17 @@ export function createRenderer(canvas) {
       }
     }
 
+    const closeness = Math.max(0, Math.min(1, 1 - state.farmer.distance / 84));
+    const farmerX = -30 + closeness * 210;
+    drawCastShadow(ctx, farmerX - 20, FIELD.groundY, 130, 34, 0.26);
     drawFarmer(ctx, state.farmer, time);
-    drawTrail(ctx, state.turkey, cameraX);
+    drawDashTrail(ctx, state.turkey, cameraX);
     const turkeyScreenX = state.turkey.x - cameraX;
+    drawCastShadow(ctx, turkeyScreenX - 10, FIELD.groundY, 160, 44, 0.3);
     drawTurkeyShadow(ctx, state.turkey, turkeyScreenX);
     drawTurkey(ctx, state.turkey, turkeyScreenX, time, {
       alpha: state.turkey.graceTime > 0 && Math.floor(state.turkey.graceTime * 14) % 2 === 0 ? 0.4 : 1,
+      calling: state.gobbleTime > 0,
     });
     if (state.turkeyFlash > 0) {
       const flashing = { ...state.turkey, stumbleTime: 0 };
@@ -778,11 +1552,14 @@ export function createRenderer(canvas) {
     if (state.gobbleTime > 0) {
       drawGobbleCallout(ctx, state.turkey, turkeyScreenX, time, state.gobbleTime);
     }
-    drawSpeedLines(ctx, state.turkey, cameraX);
-    drawParticles(ctx, state, cameraX);
+    drawEffects(ctx, state, cameraX);
+    drawDust(ctx, state.stageIndex, cameraX, time);
     drawForeground(ctx, state.stageIndex, cameraX, time);
     ctx.restore();
-    drawVignette(ctx, state.flash);
+    drawLighting(ctx, state.stageIndex, cameraX, time, {
+      hazards: course ? course.hazards : [],
+    });
+    applyPostFx(ctx, state.stageIndex, time, { flash: state.flash });
     return palette;
   }
 

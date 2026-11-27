@@ -1,8 +1,11 @@
 import { COLORS, FIELD, FONT } from './config.js';
+import { drawDust, drawGodRays } from './atmosphere.js';
 import { drawFarmerAt } from './farmer.js';
 import { HAZARD, drawHazard, makeHazard } from './hazards.js';
+import { drawCastShadow, drawLighting } from './lighting.js';
+import { applyPostFx } from './postfx.js';
 import { hash01 } from './random.js';
-import { drawBackdrop, drawGroundBand, drawVignette } from './render.js';
+import { drawBackdrop, drawGroundBand } from './render.js';
 import { createTurkey, drawTurkey } from './turkey.js';
 
 export const SCREEN_TITLE = 'title';
@@ -186,7 +189,7 @@ function drawTitleTurkey(ctx, time) {
 
 export function drawTitle(ctx, time, best) {
   const cameraX = 140;
-  drawBackdrop(ctx, 0, cameraX, time, { sunX: 600 });
+  drawBackdrop(ctx, 0, cameraX, time, { sunX: 300 });
   drawGroundBand(ctx, 0, cameraX, time);
 
   const glow = ctx.createRadialGradient(640, 180, 40, 640, 180, 420);
@@ -195,10 +198,18 @@ export function drawTitle(ctx, time, best) {
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FIELD.width, 440);
 
+  drawCastShadow(ctx, 92, FIELD.groundY - 112, 230, 52, 0.3);
+  drawCastShadow(ctx, 302, FIELD.groundY - 24, 126, 32, 0.24);
+  drawCastShadow(ctx, 784, FIELD.groundY - 24, 176, 50, 0.28);
   drawWarmBarnWindow(ctx, 180, FIELD.groundY - 112, time, 0.5);
   drawFarmerAt(ctx, 330, FIELD.groundY - 24, time, { scale: 0.56, facing: 1, lean: 0.04, dust: 1.0 });
   drawTitleTurkey(ctx, time);
   driftingLeaves(ctx, time, 22, 11);
+  drawDust(ctx, 0, cameraX, time);
+  drawLighting(ctx, 0, cameraX, time, {
+    extraLights: [{ x: 180, y: 486, radius: 150, colour: '#ffcf87', intensity: 0.34 }],
+  });
+  applyPostFx(ctx, 0, time, { flash: 0 });
 
   ctx.save();
   ctx.textAlign = 'center';
@@ -241,7 +252,6 @@ export function drawTitle(ctx, time, best) {
   ctx.globalAlpha = pulse;
   text(ctx, 'Press SPACE to run', 640, 696, 27, COLORS.cream, 'center', '800', FONT.display);
   ctx.restore();
-  drawVignette(ctx, 0);
 }
 
 function drawPlatter(ctx, time) {
@@ -411,6 +421,9 @@ export function drawCaught(ctx, state, best, time) {
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   drawPlatter(ctx, time);
   drawCaughtFarmer(ctx, time);
+  drawDust(ctx, 2, 40, time);
+  drawLighting(ctx, 2, 40, time, { hazards: [] });
+  applyPostFx(ctx, 2, time, { flash: 0 });
 
   ctx.save();
   ctx.textAlign = 'center';
@@ -441,7 +454,6 @@ export function drawCaught(ctx, state, best, time) {
 
   panel(ctx, 448, 650, 384, 52, 12);
   text(ctx, 'R to run again', 640, 684, 24, COLORS.wheat, 'center', '800', FONT.display);
-  drawVignette(ctx, 0);
 }
 
 function drawPine(ctx, x, baseY, height, colour) {
@@ -481,7 +493,7 @@ function drawEscapedScene(ctx, time) {
     ctx.fill();
   }
 
-  const sunX = 760;
+  const sunX = 380;
   const sunY = 392;
   const glow = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, 300);
   glow.addColorStop(0, 'rgba(255, 246, 226, 0.95)');
@@ -493,6 +505,7 @@ function drawEscapedScene(ctx, time) {
   ctx.beginPath();
   ctx.arc(sunX, sunY, 82, 0, Math.PI * 2);
   ctx.fill();
+  drawGodRays(ctx, 1, 0, time, { sunX, sunY, sunRadius: 82 });
 
   for (let layer = 0; layer < 3; layer += 1) {
     const baseY = 500 + layer * 34;
@@ -539,6 +552,11 @@ function drawEscapedScene(ctx, time) {
   turkey.stumbleTime = 0;
   turkey.dashTime = 0;
   drawTurkey(ctx, turkey, 600, time, { scale: 1.55, facing: 1, silhouette: true });
+  drawDust(ctx, 1, 0, time);
+  drawLighting(ctx, 1, 0, time, {
+    stageLights: false,
+    extraLights: [{ x: sunX, y: sunY, radius: 260, colour: '#ffd38a', intensity: 0.34 }],
+  });
 
   for (let index = 0; index < 3; index += 1) {
     const x = 270 + index * 62;
@@ -570,7 +588,7 @@ function drawEscapedScene(ctx, time) {
   ctx.restore();
 
   driftingLeaves(ctx, time, 16, 42);
-  drawVignette(ctx, 0);
+  applyPostFx(ctx, 1, time, { flash: 0 });
 }
 
 export function drawEscaped(ctx, state, best, time) {
