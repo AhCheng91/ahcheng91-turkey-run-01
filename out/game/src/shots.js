@@ -1,0 +1,159 @@
+import { FIELD } from './config.js';
+import { HAZARD, makeHazard } from './hazards.js';
+import { SCREEN_CAUGHT, SCREEN_ESCAPED, SCREEN_PLAY, SCREEN_TITLE } from './screens.js';
+
+function controls() {
+  return { jumpBuffer: 0, dashBuffer: 0, duckBuffer: 0, jumpHeld: false };
+}
+
+function addCorn(course, x, y, count, spacing = 40, arc = 0) {
+  for (let index = 0; index < count; index += 1) {
+    const t = count === 1 ? 0 : index / (count - 1);
+    course.corns.push({
+      x: x + index * spacing,
+      y: y - Math.sin(t * Math.PI) * arc,
+      w: 26,
+      h: 28,
+      active: true,
+      phase: index * 0.7,
+      kind: 'corn',
+    });
+  }
+}
+
+function clearNear(course, x, radius) {
+  course.hazards = course.hazards.filter((hazard) => Math.abs(hazard.baseX - x) > radius);
+  course.corns = course.corns.filter((corn) => Math.abs(corn.x - x) > radius);
+}
+
+function freezeHud(world, options = {}) {
+  const state = world.state;
+  if (options.lives !== undefined) state.lives = options.lives;
+  if (options.farmerDistance !== undefined) state.farmer.distance = options.farmerDistance;
+  if (options.combo !== undefined) state.combo = options.combo;
+  if (options.cornPoints !== undefined) state.cornPoints = options.cornPoints;
+  if (options.cornCount !== undefined) state.cornCount = options.cornCount;
+  if (options.score !== undefined) state.score = options.score;
+  else state.score = Math.floor(state.distanceM) * 10 + state.cornPoints;
+  state.bannerTime = 0;
+  state.bannerText = '';
+  state.shake = 0;
+  state.flash = 0;
+  state.hitStop = 0;
+  state.cameraX = Math.max(0, state.turkey.x - 380);
+}
+
+function farmShot(world) {
+  world.placeAt(0, 158, { farmerDistance: 30, lives: 3, time: 4.2, cornPoints: 840, combo: 3, cornCount: 13 });
+  const state = world.state;
+  const course = state.stages[0];
+  clearNear(course, state.turkey.x, 1100);
+
+  const turkeyX = state.turkey.x;
+  const bale = makeHazard(HAZARD.HAYBALE, turkeyX - 48, { variant: 1 });
+  course.hazards.push(bale);
+  course.hazards.push(makeHazard(HAZARD.GOOSE, turkeyX + 268, { phase: 1.2 }));
+  course.hazards.push(makeHazard(HAZARD.PUMPKIN, turkeyX + 440, { phase: 0.4, variant: 1 }));
+  course.hazards.push(makeHazard(HAZARD.FENCE, turkeyX + 640, { variant: 2 }));
+  addCorn(course, turkeyX + 150, FIELD.groundY - 62, 5, 42, 130);
+
+  const turkey = state.turkey;
+  turkey.onGround = false;
+  turkey.y = FIELD.groundY - 90;
+  turkey.vy = 0;
+  turkey.duckTime = 0;
+  turkey.stumbleTime = 0;
+  turkey.dashTime = 0;
+  turkey.dashGraceTime = 0;
+  turkey.legPhase = 2.4;
+
+  freezeHud(world, { lives: 3, farmerDistance: 30, combo: 3, cornPoints: 840, cornCount: 13, score: 3120 });
+  return { screen: SCREEN_PLAY, best: 4820, time: state.time };
+}
+
+function kitchenShot(world) {
+  world.placeAt(2, 20, { farmerDistance: 12, lives: 2, time: 5.0, cornPoints: 1460, combo: 4, cornCount: 23 });
+  const state = world.state;
+  const course = state.stages[2];
+  clearNear(course, state.turkey.x, 1150);
+
+  const turkeyX = state.turkey.x;
+  const flame = makeHazard(HAZARD.FLAME, turkeyX - 29, { phase: 0 });
+  flame.h = 190;
+  flame.y = FIELD.groundY - 190;
+  flame.baseY = flame.y;
+  flame.active = true;
+  flame.warn = false;
+  flame.intensity = 1;
+  course.hazards.push(flame);
+
+  const knifeA = makeHazard(HAZARD.KNIFE, turkeyX + 170, { fixed: true, phase: 0.6 });
+  const knifeB = makeHazard(HAZARD.KNIFE, turkeyX + 300, { fixed: true, phase: 2.1 });
+  for (const knife of [knifeA, knifeB]) {
+    knife.y = FIELD.groundY - 320;
+    knife.baseY = knife.y;
+    course.hazards.push(knife);
+  }
+
+  const pot = makeHazard(HAZARD.POT, turkeyX + 470, { phase: 0.8, variant: 1 });
+  course.hazards.push(pot);
+  const steam = makeHazard(HAZARD.STEAM, turkeyX + 640, { phase: 0.2 });
+  steam.active = true;
+  steam.intensity = 1;
+  steam.warn = false;
+  course.hazards.push(steam);
+  course.hazards.push(makeHazard(HAZARD.FLAME, turkeyX + 840, { phase: 1.1 }));
+  addCorn(course, turkeyX + 380, FIELD.groundY - 230, 3, 44, 40);
+
+  const turkey = state.turkey;
+  turkey.onGround = false;
+  turkey.y = FIELD.groundY - 250;
+  turkey.vy = 0;
+  turkey.duckTime = 0;
+  turkey.stumbleTime = 0;
+  turkey.dashTime = 0;
+  turkey.dashGraceTime = 0;
+  turkey.legPhase = 3.1;
+
+  freezeHud(world, { lives: 2, farmerDistance: 12, combo: 4, cornPoints: 1460, cornCount: 23, score: 10640 });
+  state.distanceM = 923;
+  return { screen: SCREEN_PLAY, best: 12640, time: state.time };
+}
+
+export function stageShot(name, world, seed = 1) {
+  world.reset(seed);
+  const state = world.state;
+
+  if (name === 'farm') return farmShot(world);
+  if (name === 'kitchen') return kitchenShot(world);
+
+  if (name === 'caught') {
+    state.stageIndex = 2;
+    state.time = 3.4;
+    state.distanceM = 1187;
+    state.lives = 0;
+    state.farmer.distance = 0;
+    state.cornPoints = 1840;
+    state.score = 11870 + 1840;
+    state.combo = 0;
+    return { screen: SCREEN_CAUGHT, best: 13710, time: state.time };
+  }
+
+  if (name === 'escaped') {
+    state.stageIndex = 1;
+    state.time = 2.8;
+    state.distanceM = 1200;
+    state.lives = 3;
+    state.farmer.distance = 26;
+    state.cornPoints = 2750;
+    state.score = 12000 + 2750 + 500;
+    return { screen: SCREEN_ESCAPED, best: 15250, time: state.time };
+  }
+
+  state.time = 2.2;
+  state.distanceM = 0;
+  state.lives = 3;
+  state.farmer.distance = 78;
+  state.score = 0;
+  return { screen: SCREEN_TITLE, best: 0, time: state.time };
+}
