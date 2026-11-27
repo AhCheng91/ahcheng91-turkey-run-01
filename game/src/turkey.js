@@ -305,27 +305,6 @@ function drawWing(ctx, ducking, silhouette, flat) {
   ctx.ellipse(length * 0.5, 6, length * 0.7, width * 0.78, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  for (let tip = 0; tip < 3; tip += 1) {
-    const rootX = length * 0.52;
-    const tipX = length * (1.16 + tip * 0.04);
-    const tipY = -7 + tip * 5;
-    const feather = ctx.createLinearGradient(rootX, 0, tipX, tipY + 7);
-    feather.addColorStop(0, '#f0cc7d');
-    feather.addColorStop(0.45, '#e8a13a');
-    feather.addColorStop(0.82, '#c8552b');
-    feather.addColorStop(1, '#5e1d17');
-    ctx.fillStyle = feather;
-    ctx.beginPath();
-    ctx.moveTo(rootX, -5 + tip * 2);
-    ctx.quadraticCurveTo(tipX - 12, tipY - 4, tipX, tipY + 5);
-    ctx.quadraticCurveTo(tipX - 13, tipY + 9, rootX, 7 + tip * 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(58, 36, 28, 0.5)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-  }
-
   const wing = ctx.createLinearGradient(0, -width * 0.5, length, width * 0.5);
   wing.addColorStop(0, '#f7ecd0');
   wing.addColorStop(0.3, '#f0cc7d');
@@ -343,6 +322,27 @@ function drawWing(ctx, ducking, silhouette, flat) {
   ctx.strokeStyle = 'rgba(58, 36, 28, 0.66)';
   ctx.lineWidth = 1.2;
   ctx.stroke();
+
+  for (let tip = 0; tip < 3; tip += 1) {
+    const rootX = length * 0.5;
+    const tipX = length * (1.24 + tip * 0.04);
+    const tipY = -9 + tip * 7;
+    const feather = ctx.createLinearGradient(rootX, 0, tipX, tipY + 8);
+    feather.addColorStop(0, '#f0cc7d');
+    feather.addColorStop(0.4, '#e8a13a');
+    feather.addColorStop(0.78, '#c8552b');
+    feather.addColorStop(1, '#5e1d17');
+    ctx.fillStyle = feather;
+    ctx.beginPath();
+    ctx.moveTo(rootX, -6 + tip * 2);
+    ctx.quadraticCurveTo(tipX - 14, tipY - 5, tipX, tipY + 5);
+    ctx.quadraticCurveTo(tipX - 15, tipY + 11, rootX, 8 + tip * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(58, 36, 28, 0.55)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
 
   ctx.strokeStyle = 'rgba(255, 246, 226, 0.62)';
   ctx.lineWidth = 2;
