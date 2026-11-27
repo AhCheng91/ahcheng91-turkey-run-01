@@ -420,7 +420,7 @@ export function drawFarmerAt(ctx, x, feetY, time, options = {}) {
 
 export function drawFarmer(ctx, farmer, time) {
   const closeness = farmerCloseness(farmer);
-  const x = -30 + closeness * 210;
+  const x = farmer.screenX ?? (-30 + closeness * 210);
   const dust = 0.55 + closeness * 0.65;
   drawFarmerAt(ctx, x, FIELD.groundY, time, {
     scale: 0.98,

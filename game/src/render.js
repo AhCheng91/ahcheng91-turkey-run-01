@@ -13,7 +13,7 @@ export function paletteForStage(index) {
   return STAGE_PALETTES[stage.palette];
 }
 
-function drawBarn(ctx, x, baseY, scale, palette) {
+function drawBarn(ctx, x, baseY, scale, palette, options = {}) {
   ctx.save();
   ctx.translate(x, baseY);
   ctx.scale(scale, scale);
@@ -107,40 +107,42 @@ function drawBarn(ctx, x, baseY, scale, palette) {
   ctx.lineTo(winX + winW, winY + winH / 2);
   ctx.stroke();
 
-  ctx.fillStyle = '#3a2333';
-  ctx.beginPath();
-  ctx.moveTo(104, 0);
-  ctx.lineTo(104, -142);
-  ctx.quadraticCurveTo(138, -176, 172, -142);
-  ctx.lineTo(172, 0);
-  ctx.closePath();
-  ctx.fill();
-  const silo = ctx.createLinearGradient(104, 0, 172, 0);
-  silo.addColorStop(0, '#7a4a4a');
-  silo.addColorStop(0.55, '#5b3350');
-  silo.addColorStop(1, '#3a2333');
-  ctx.fillStyle = silo;
-  ctx.beginPath();
-  ctx.moveTo(110, 0);
-  ctx.lineTo(110, -138);
-  ctx.quadraticCurveTo(138, -166, 166, -138);
-  ctx.lineTo(166, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 226, 184, 0.5)';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(110, -8);
-  ctx.lineTo(110, -138);
-  ctx.quadraticCurveTo(138, -166, 166, -138);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 224, 180, 0.3)';
-  ctx.lineWidth = 1.5;
-  for (let band = -120; band <= -30; band += 22) {
+  if (options.silo !== false) {
+    ctx.fillStyle = '#3a2333';
     ctx.beginPath();
-    ctx.moveTo(112, band);
-    ctx.lineTo(164, band);
+    ctx.moveTo(104, 0);
+    ctx.lineTo(104, -142);
+    ctx.quadraticCurveTo(138, -176, 172, -142);
+    ctx.lineTo(172, 0);
+    ctx.closePath();
+    ctx.fill();
+    const silo = ctx.createLinearGradient(104, 0, 172, 0);
+    silo.addColorStop(0, '#7a4a4a');
+    silo.addColorStop(0.55, '#5b3350');
+    silo.addColorStop(1, '#3a2333');
+    ctx.fillStyle = silo;
+    ctx.beginPath();
+    ctx.moveTo(110, 0);
+    ctx.lineTo(110, -138);
+    ctx.quadraticCurveTo(138, -166, 166, -138);
+    ctx.lineTo(166, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 226, 184, 0.5)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(110, -8);
+    ctx.lineTo(110, -138);
+    ctx.quadraticCurveTo(138, -166, 166, -138);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 224, 180, 0.3)';
+    ctx.lineWidth = 1.5;
+    for (let band = -120; band <= -30; band += 22) {
+      ctx.beginPath();
+      ctx.moveTo(112, band);
+      ctx.lineTo(164, band);
+      ctx.stroke();
+    }
   }
 
   ctx.strokeStyle = 'rgba(255, 205, 140, 0.62)';
@@ -578,8 +580,8 @@ function drawDeciduous(g, x, baseY, height, width) {
   }
 }
 
-function buildStageMid(ctx, stage, palette) {
-  const key = stageCacheKey('mid', ctx, stage);
+function buildStageMid(ctx, stage, palette, options = {}) {
+  const key = stageCacheKey('mid', ctx, stage) + (options.barnSilo === false ? ':nosilo' : '');
   const cached = MID_CACHE.get(key);
   if (cached) return cached;
 
@@ -616,14 +618,14 @@ function buildStageMid(ctx, stage, palette) {
     if (type === 'conifer') drawConifer(g, x, treeBase, height, treeWidth);
     else drawDeciduous(g, x, treeBase, height, treeWidth);
   }
-  drawBarn(g, 160, FIELD.groundY - 112, 1, palette);
-  drawBarn(g, 1720, FIELD.groundY - 112, 1, palette);
+  drawBarn(g, 160, FIELD.groundY - 112, 1, palette, { silo: options.barnSilo !== false });
+  drawBarn(g, 1720, FIELD.groundY - 112, 1, palette, { silo: options.barnSilo !== false });
   MID_CACHE.set(key, canvas);
   return canvas;
 }
 
-function drawStageMid(ctx, stage, palette, cameraX) {
-  const canvas = buildStageMid(ctx, stage, palette);
+function drawStageMid(ctx, stage, palette, cameraX, options = {}) {
+  const canvas = buildStageMid(ctx, stage, palette, options);
   const depth = stage.id === 'orchard' ? 0.22 : stage.id === 'kitchen' ? 0.12 : 0.18;
   let offset = -((cameraX * depth) % canvas.width);
   if (offset > 0) offset -= canvas.width;
@@ -998,7 +1000,7 @@ export function drawBackdrop(ctx, stageIndex, cameraX, time, options = {}) {
   drawAtmosphereSky(ctx, stageIndex, cameraX, time, options);
   drawRidges(ctx, stageIndex, cameraX, time);
   drawFarGround(ctx, stage, palette, cameraX);
-  drawStageMid(ctx, stage, palette, cameraX);
+  drawStageMid(ctx, stage, palette, cameraX, options);
   drawFenceLayer(ctx, stage, palette, cameraX);
   if (stage.id === 'kitchen') {
     drawKitchenWindow(ctx, palette, cameraX);

@@ -284,71 +284,76 @@ function drawLegs(ctx, turkey, time, ducking, airborne, silhouette, flat = COLOR
 
 function drawWing(ctx, ducking, silhouette, flat) {
   if (silhouette) return;
-  const startX = 16;
-  const startY = ducking ? -52 : -60;
-  const endX = -24;
-  const endY = ducking ? -30 : -38;
-  const dx = endX - startX;
-  const dy = endY - startY;
-  const length = Math.hypot(dx, dy);
-  const angle = Math.atan2(dy, dx);
-  const width = 22;
+  const drop = ducking ? 8 : 0;
+  const shoulderX = 19;
+  const shoulderY = -68 + drop;
   ctx.save();
-  ctx.translate(startX, startY);
-  ctx.rotate(angle);
 
-  const shadow = ctx.createRadialGradient(length * 0.5, 6, 2, length * 0.5, 6, length * 0.7);
-  shadow.addColorStop(0, 'rgba(58, 35, 51, 0.24)');
+  const shadow = ctx.createRadialGradient(-8, -34 + drop, 3, -8, -34 + drop, 46);
+  shadow.addColorStop(0, 'rgba(58, 35, 51, 0.26)');
+  shadow.addColorStop(0.6, 'rgba(58, 35, 51, 0.12)');
   shadow.addColorStop(1, 'rgba(58, 35, 51, 0)');
   ctx.fillStyle = shadow;
   ctx.beginPath();
-  ctx.ellipse(length * 0.5, 6, length * 0.7, width * 0.78, 0, 0, Math.PI * 2);
+  ctx.ellipse(-8, -34 + drop, 46, 16, -0.08, 0, Math.PI * 2);
   ctx.fill();
 
-  const wing = ctx.createLinearGradient(0, -width * 0.5, length, width * 0.5);
-  wing.addColorStop(0, '#f7ecd0');
-  wing.addColorStop(0.3, '#f0cc7d');
-  wing.addColorStop(0.62, '#e8a13a');
-  wing.addColorStop(0.88, '#c8552b');
-  wing.addColorStop(1, '#8f2f26');
+  const wing = ctx.createLinearGradient(shoulderX, shoulderY, -46, -34 + drop);
+  wing.addColorStop(0, '#fff3d4');
+  wing.addColorStop(0.22, '#f7ecd0');
+  wing.addColorStop(0.52, '#f0cc7d');
+  wing.addColorStop(0.78, '#e8a13a');
+  wing.addColorStop(1, '#b5651d');
   ctx.fillStyle = wing;
+  ctx.strokeStyle = 'rgba(58, 36, 28, 0.6)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(length * 0.24, -width * 0.58, length * 0.72, -width * 0.5, length * 0.94, -width * 0.08);
-  ctx.quadraticCurveTo(length * 1.02, 0, length * 0.94, width * 0.08);
-  ctx.bezierCurveTo(length * 0.68, width * 0.52, length * 0.24, width * 0.58, 0, 0);
+  ctx.moveTo(shoulderX, shoulderY);
+  ctx.bezierCurveTo(8, shoulderY - 6, -18, -62 + drop, -34, -54 + drop);
+  ctx.quadraticCurveTo(-40, -50 + drop, -38, -44 + drop);
+  ctx.bezierCurveTo(-28, -38 + drop, -8, -38 + drop, 8, -44 + drop);
+  ctx.quadraticCurveTo(16, -50 + drop, shoulderX, shoulderY);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(58, 36, 28, 0.66)';
-  ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  for (let tip = 0; tip < 3; tip += 1) {
-    const rootX = length * 0.5;
-    const tipX = length * (1.24 + tip * 0.04);
-    const tipY = -9 + tip * 7;
-    const feather = ctx.createLinearGradient(rootX, 0, tipX, tipY + 8);
+  const tips = [
+    { rootX: -18, rootY: -58 + drop, tipX: -54, tipY: -52 + drop, w: 7 },
+    { rootX: -16, rootY: -49 + drop, tipX: -56, tipY: -43 + drop, w: 7.5 },
+    { rootX: -12, rootY: -40 + drop, tipX: -52, tipY: -33 + drop, w: 7 },
+  ];
+  for (const tip of tips) {
+    const feather = ctx.createLinearGradient(tip.rootX, tip.rootY, tip.tipX, tip.tipY);
     feather.addColorStop(0, '#f0cc7d');
-    feather.addColorStop(0.4, '#e8a13a');
-    feather.addColorStop(0.78, '#c8552b');
-    feather.addColorStop(1, '#5e1d17');
+    feather.addColorStop(0.45, '#e8a13a');
+    feather.addColorStop(0.8, '#c8552b');
+    feather.addColorStop(1, '#7a2a1c');
     ctx.fillStyle = feather;
+    ctx.strokeStyle = 'rgba(58, 36, 28, 0.55)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(rootX, -6 + tip * 2);
-    ctx.quadraticCurveTo(tipX - 14, tipY - 5, tipX, tipY + 5);
-    ctx.quadraticCurveTo(tipX - 15, tipY + 11, rootX, 8 + tip * 2);
+    ctx.moveTo(tip.rootX, tip.rootY - tip.w * 0.5);
+    ctx.quadraticCurveTo((tip.rootX + tip.tipX) * 0.5, tip.rootY - tip.w * 0.9, tip.tipX, tip.tipY - 1.5);
+    ctx.quadraticCurveTo(tip.tipX + 1.5, tip.tipY, tip.tipX, tip.tipY + 1.5);
+    ctx.quadraticCurveTo((tip.rootX + tip.tipX) * 0.5, tip.rootY + tip.w * 0.9, tip.rootX, tip.rootY + tip.w * 0.5);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(58, 36, 28, 0.55)';
-    ctx.lineWidth = 0.9;
     ctx.stroke();
   }
 
-  ctx.strokeStyle = 'rgba(255, 246, 226, 0.62)';
+  ctx.strokeStyle = 'rgba(255, 246, 226, 0.7)';
   ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(4, -width * 0.3);
-  ctx.quadraticCurveTo(length * 0.5, -width * 0.52, length * 0.9, -width * 0.08);
+  ctx.moveTo(shoulderX - 2, shoulderY + 1);
+  ctx.bezierCurveTo(6, shoulderY - 5, -18, -61 + drop, -32, -53 + drop);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(143, 47, 38, 0.28)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(10, -58 + drop);
+  ctx.quadraticCurveTo(-12, -52 + drop, -30, -45 + drop);
   ctx.stroke();
   ctx.restore();
 }

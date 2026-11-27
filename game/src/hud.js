@@ -28,6 +28,61 @@ function text(ctx, value, x, y, size, colour, align = 'left', weight = '600', fa
   ctx.fillText(value, x, y);
 }
 
+function spacedWidth(ctx, value, size, weight = '700', family = FONT.ui, spacing = 2) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${family}`;
+  let width = 0;
+  for (const char of String(value)) width += ctx.measureText(char).width + spacing;
+  ctx.restore();
+  return Math.max(0, width - spacing);
+}
+
+function spacedText(
+  ctx,
+  value,
+  x,
+  y,
+  size,
+  colour,
+  align = 'left',
+  weight = '700',
+  family = FONT.ui,
+  spacing = 2,
+  options = {},
+) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = colour;
+  if (options.shadow !== false) {
+    ctx.shadowColor = 'rgba(20, 10, 16, 0.5)';
+    ctx.shadowBlur = options.shadowBlur ?? Math.max(4, size * 0.35);
+    ctx.shadowOffsetY = options.shadowOffsetY ?? Math.max(1, size * 0.1);
+  }
+  const chars = [...String(value)];
+  const width = spacedWidth(ctx, value, size, weight, family, spacing);
+  let cursor = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
+  ctx.textAlign = 'left';
+  for (const char of chars) {
+    ctx.fillText(char, cursor, y);
+    cursor += ctx.measureText(char).width + spacing;
+  }
+  ctx.restore();
+}
+
+function hudNumber(ctx, value, x, y, size, colour, align = 'right', weight = '800') {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${FONT.ui}`;
+  ctx.fillStyle = colour;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = 'rgba(20, 10, 16, 0.45)';
+  ctx.shadowBlur = Math.max(4, size * 0.22);
+  ctx.shadowOffsetY = Math.max(1, size * 0.06);
+  ctx.fillText(value, x, y);
+  ctx.restore();
+}
+
 function drawDrumstick(ctx, x, y, size, full, time) {
   ctx.save();
   ctx.translate(x, y);
@@ -70,75 +125,113 @@ function drawDrumstick(ctx, x, y, size, full, time) {
 }
 
 function drawProgress(ctx, state) {
-  const barX = FIELD.width / 2 - HUD.barWidth / 2;
-  const barY = 54;
-  const segmentGap = 5;
-  const segmentWidth = (HUD.barWidth - segmentGap * 2) / 3;
+  const barWidth = HUD.barWidth;
+  const barX = FIELD.width / 2 - barWidth / 2;
+  const barY = 64;
+  const segmentGap = 4;
+  const segmentWidth = (barWidth - segmentGap * 2) / 3;
   const distance = Math.min(TOTAL_DISTANCE_M, state.distanceM);
+  const distanceText = `${Math.floor(distance)} m`;
+  const suffix = `/ ${formatNumber(TOTAL_DISTANCE_M)} m`;
+  const distanceWidth = spacedWidth(ctx, distanceText, 42, '800', FONT.ui, 0);
+  const suffixWidth = spacedWidth(ctx, suffix, 15, '600', FONT.ui, 0);
+  const groupWidth = distanceWidth + 8 + suffixWidth;
+  const groupX = FIELD.width / 2 - groupWidth / 2;
 
-  text(ctx, `${Math.floor(distance)} m`, FIELD.width / 2, 38, 38, COLORS.cream, 'center', '800', FONT.display);
-  text(ctx, `/ ${TOTAL_DISTANCE_M} m`, FIELD.width / 2 + 118, 36, 16, COLORS.wheat, 'left', '600');
+  hudNumber(ctx, distanceText, groupX, 48, 42, COLORS.cream, 'left');
+  spacedText(ctx, suffix, groupX + distanceWidth + 8, 46, 15, COLORS.wheat, 'left', '600', FONT.ui, 0, {
+    shadow: true,
+  });
 
   for (let index = 0; index < 3; index += 1) {
     const x = barX + index * (segmentWidth + segmentGap);
-    ctx.fillStyle = 'rgba(36, 26, 28, 0.55)';
+    ctx.fillStyle = 'rgba(36, 26, 28, 0.58)';
     ctx.beginPath();
     ctx.roundRect(x, barY, segmentWidth, HUD.barHeight, 4);
     ctx.fill();
     const local = Math.max(0, Math.min(1, (distance - index * STAGE_LENGTH_M) / STAGE_LENGTH_M));
     if (local > 0) {
-      ctx.fillStyle = index === state.stageIndex ? COLORS.wheat : COLORS.amber;
+      ctx.fillStyle = index === state.stageIndex ? COLORS.gold : COLORS.amber;
       ctx.beginPath();
       ctx.roundRect(x, barY, Math.max(3, segmentWidth * local), HUD.barHeight, 4);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(240, 204, 125, 0.28)';
+    ctx.strokeStyle = 'rgba(240, 204, 125, 0.34)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(x, barY, segmentWidth, HUD.barHeight, 4);
     ctx.stroke();
   }
 
+  for (let index = 0; index < 3; index += 1) {
+    const diamondX = barX + (index + 1) * segmentWidth + index * segmentGap + (index < 2 ? segmentGap / 2 : 0);
+    const diamondY = barY + HUD.barHeight / 2;
+    ctx.save();
+    ctx.translate(diamondX, diamondY);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = COLORS.gold;
+    ctx.strokeStyle = 'rgba(36, 26, 28, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-3.5, -3.5, 7, 7);
+    ctx.strokeRect(-3.5, -3.5, 7, 7);
+    ctx.restore();
+  }
+
   const stage = STAGES[state.stageIndex];
-  text(
-    ctx,
-    `STAGE ${state.stageIndex + 1} · ${stage.title}`,
-    FIELD.width / 2,
-    barY + 26,
-    14,
-    'rgba(240, 204, 125, 0.9)',
-    'center',
-    '700',
-  );
+  const stageName = stage.title;
+  const nameWidth = spacedWidth(ctx, stageName, 13, '700', FONT.ui, 2.4);
+  const nameY = 96;
+  spacedText(ctx, stageName, FIELD.width / 2, nameY, 13, COLORS.wheat, 'center', '700', FONT.ui, 2.4, {
+    shadow: true,
+  });
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 207, 92, 0.72)';
+  ctx.lineWidth = 1;
+  const lineY = nameY - 4;
+  const leftStart = FIELD.width / 2 - nameWidth / 2 - 12 - 70;
+  const rightStart = FIELD.width / 2 + nameWidth / 2 + 12;
+  ctx.beginPath();
+  ctx.moveTo(leftStart, lineY);
+  ctx.lineTo(leftStart + 70, lineY);
+  ctx.moveTo(rightStart, lineY);
+  ctx.lineTo(rightStart + 70, lineY);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawFarmerGauge(ctx, state, time) {
   const x = FIELD.width - HUD.margin;
   const close = state.farmer.distance <= FARMER.warningDistance;
-  const pulse = close ? 0.55 + 0.45 * Math.sin(time * 11) : 0;
-  text(ctx, 'FARMER', x, 32, 15, close ? COLORS.amber : COLORS.wheat, 'right', '800');
-  text(
-    ctx,
-    `${Math.max(0, Math.floor(state.farmer.distance))} m`,
-    x,
-    68,
-    34,
-    close ? COLORS.burnt : COLORS.cream,
-    'right',
-    '800',
-    FONT.display,
-  );
-  if (close) {
+  const danger = state.farmer.distance <= FARMER.gobbleDistance;
+  const pulse = 0.4 + 0.6 * Math.sin(time * 10);
+  const colour = close ? COLORS.amber : COLORS.cream;
+  spacedText(ctx, 'FARMER', x, 32, 12, close ? COLORS.amber : COLORS.wheat, 'right', '800', FONT.ui, 2.2, {
+    shadow: true,
+  });
+  const distanceText = `${Math.max(0, Math.floor(state.farmer.distance))} m`;
+  hudNumber(ctx, distanceText, x, 68, 36, colour, 'right');
+  const numberWidth = spacedWidth(ctx, distanceText, 36, '800', FONT.ui, 0);
+  const chevronX = x - numberWidth - 22;
+  const chevronY = 58;
+  ctx.save();
+  ctx.globalAlpha = danger ? 0.62 + pulse * 0.38 : 1;
+  ctx.fillStyle = close ? COLORS.amber : COLORS.cream;
+  ctx.beginPath();
+  ctx.moveTo(chevronX - 8, chevronY);
+  ctx.lineTo(chevronX + 6, chevronY - 9);
+  ctx.lineTo(chevronX + 6, chevronY + 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  if (danger) {
     ctx.save();
     ctx.globalAlpha = 0.45 + pulse * 0.55;
-    ctx.fillStyle = COLORS.burnt;
-    const arrowX = x - 132;
+    ctx.strokeStyle = COLORS.red;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(arrowX, 44);
-    ctx.lineTo(arrowX + 20, 30);
-    ctx.lineTo(arrowX + 20, 58);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(x - numberWidth, 78);
+    ctx.lineTo(x, 78);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -175,16 +268,20 @@ function drawCornIcon(ctx, x, y, scale, time) {
 }
 
 function drawHearts(ctx, state, time) {
-  const size = 38;
+  const size = 26;
+  const step = 38;
+  const heartY = 50;
   for (let index = 0; index < LIVES; index += 1) {
-    drawDrumstick(ctx, HUD.margin + 16 + index * (size + 8), 48, size, index < state.lives, time);
+    drawDrumstick(ctx, HUD.margin + 14 + index * step, heartY, size, index < state.lives, time);
   }
-  const iconX = HUD.margin + 10;
-  const labelX = HUD.margin + 34;
-  drawCornIcon(ctx, iconX, 88, 0.9, time);
-  text(ctx, 'SCORE', labelX, 94, 13, 'rgba(240, 204, 125, 0.8)', 'left', '700');
-  text(ctx, formatNumber(state.score), labelX, 128, 30, COLORS.cream, 'left', '800', FONT.display);
-  text(ctx, `CORN ${state.cornCount ?? 0}`, labelX, 160, 22, COLORS.wheat, 'left', '800');
+
+  const labelX = HUD.margin;
+  spacedText(ctx, 'SCORE', labelX, 104, 12, COLORS.wheat, 'left', '700', FONT.ui, 2.4, { shadow: true });
+  hudNumber(ctx, formatNumber(state.score), labelX, 138, 32, COLORS.cream, 'left');
+  drawCornIcon(ctx, labelX + 8, 170, 0.62, time);
+  const cornWidth = spacedWidth(ctx, 'CORN', 18, '800', FONT.ui, 1.4);
+  spacedText(ctx, 'CORN', labelX + 22, 176, 18, COLORS.wheat, 'left', '800', FONT.ui, 1.4, { shadow: true });
+  hudNumber(ctx, String(state.cornCount ?? 0), labelX + 30 + cornWidth, 176, 18, COLORS.cream, 'left');
 }
 
 function drawBanner(ctx, state) {
@@ -222,29 +319,54 @@ export function drawHud(ctx, state, time) {
 
 export function drawPauseVeil(ctx, time) {
   ctx.save();
-  ctx.fillStyle = 'rgba(36, 26, 28, 0.7)';
+  ctx.fillStyle = 'rgba(36, 26, 28, 0.55)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-  const glow = ctx.createRadialGradient(FIELD.width / 2, 300, 20, FIELD.width / 2, 300, 380);
-  glow.addColorStop(0, 'rgba(200, 85, 43, 0.18)');
+  const glow = ctx.createRadialGradient(FIELD.width / 2, 320, 20, FIELD.width / 2, 320, 420);
+  glow.addColorStop(0, 'rgba(200, 85, 43, 0.16)');
   glow.addColorStop(1, 'rgba(200, 85, 43, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-  text(ctx, 'PAUSED', FIELD.width / 2, 320, 86, COLORS.cream, 'center', '800', FONT.display);
-  text(
+  ctx.save();
+  ctx.font = `900 72px ${FONT.display}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(20, 10, 16, 0.6)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 5;
+  spacedTextPathless(ctx, 'PAUSED', FIELD.width / 2, 360, 72, COLORS.cream);
+  ctx.restore();
+  spacedText(
     ctx,
-    'P to resume · R to restart',
+    'P to resume  -  R to restart',
     FIELD.width / 2,
-    382,
-    24,
-    COLORS.wheat,
+    408,
+    20,
+    COLORS.cream,
     'center',
     '600',
+    FONT.ui,
+    1.6,
+    { shadow: true },
   );
-  const pulse = 0.4 + 0.3 * Math.sin(time * 4);
-  ctx.globalAlpha = pulse;
-  ctx.fillStyle = COLORS.amber;
-  ctx.beginPath();
-  ctx.arc(FIELD.width / 2, 430, 4, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
+}
+
+function spacedTextPathless(ctx, value, x, y, size, colour) {
+  ctx.strokeStyle = 'rgba(36, 26, 28, 0.9)';
+  ctx.lineWidth = 7;
+  const width = spacedWidth(ctx, value, size, '900', FONT.display, 4);
+  let cursor = x - width / 2;
+  ctx.textAlign = 'left';
+  for (const char of value) {
+    ctx.strokeText(char, cursor, y);
+    cursor += ctx.measureText(char).width + 4;
+  }
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = colour;
+  cursor = x - width / 2;
+  for (const char of value) {
+    ctx.fillText(char, cursor, y);
+    cursor += ctx.measureText(char).width + 4;
+  }
 }
