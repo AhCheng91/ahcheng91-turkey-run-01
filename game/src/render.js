@@ -1070,8 +1070,8 @@ function drawForeground(ctx, stageIndex, cameraX, time) {
     };
     pan(1228, 706, 66, 1120, 574);
     ctx.save();
-    ctx.translate(1196, 118);
-    ctx.rotate(0.08);
+    ctx.translate(1190, 625);
+    ctx.rotate(0.7);
     ctx.strokeStyle = 'rgba(48, 28, 42, 0.95)';
     ctx.lineWidth = 7;
     ctx.beginPath();
@@ -1083,9 +1083,9 @@ function drawForeground(ctx, stageIndex, cameraX, time) {
     ctx.roundRect(-8, -4, 16, 42, 4);
     ctx.fill();
     const steel = ctx.createLinearGradient(-34, 26, 34, 86);
-    steel.addColorStop(0, 'rgba(160, 174, 188, 0.95)');
-    steel.addColorStop(0.5, 'rgba(96, 108, 120, 0.95)');
-    steel.addColorStop(1, 'rgba(48, 56, 64, 0.95)');
+    steel.addColorStop(0, 'rgba(72, 82, 92, 0.98)');
+    steel.addColorStop(0.5, 'rgba(40, 47, 54, 0.98)');
+    steel.addColorStop(1, 'rgba(16, 20, 24, 0.98)');
     ctx.fillStyle = steel;
     ctx.beginPath();
     ctx.moveTo(-10, 34);
@@ -1093,12 +1093,6 @@ function drawForeground(ctx, stageIndex, cameraX, time) {
     ctx.quadraticCurveTo(30, 86, -6, 76);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 246, 226, 0.5)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-6, 38);
-    ctx.quadraticCurveTo(24, 42, 36, 62);
-    ctx.stroke();
     ctx.strokeStyle = 'rgba(255, 246, 226, 0.8)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();

@@ -1051,7 +1051,7 @@ export function drawHazard(ctx, hazard, cameraX, time) {
       drawApple(ctx, hazard, sx, time);
       break;
     case HAZARD.FLAME:
-      drawOven(ctx, hazard, sx, time);
+      if (hazard.oven !== false) drawOven(ctx, hazard, sx, time);
       drawFlameTongues(ctx, hazard, sx, time);
       break;
     case HAZARD.KNIFE:

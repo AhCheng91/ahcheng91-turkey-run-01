@@ -53,12 +53,12 @@ function farmShot(world) {
   clearNear(course, state.turkey.x, 1100);
 
   const turkeyX = state.turkey.x;
-  const bale = makeHazard(HAZARD.HAYBALE, turkeyX - 50, { variant: 1 });
+  const bale = makeHazard(HAZARD.HAYBALE, turkeyX - 98, { variant: 1 });
   course.hazards.push(bale);
-  course.hazards.push(makeHazard(HAZARD.GOOSE, turkeyX + 330, { phase: 1.2 }));
-  course.hazards.push(makeHazard(HAZARD.PUMPKIN, turkeyX + 470, { phase: 0.4, variant: 1 }));
+  course.hazards.push(makeHazard(HAZARD.GOOSE, turkeyX + 306, { phase: 1.2 }));
+  course.hazards.push(makeHazard(HAZARD.PUMPKIN, turkeyX + 442, { phase: 0.4, variant: 1 }));
   course.hazards.push(makeHazard(HAZARD.FENCE, turkeyX + 680, { variant: 2 }));
-  addCorn(course, turkeyX + 190, FIELD.groundY - 68, 2, 60, 0);
+  addCorn(course, turkeyX + 177, FIELD.groundY - 68, 2, 60, 0);
 
   const turkey = state.turkey;
   turkey.onGround = false;
@@ -100,25 +100,35 @@ function kitchenShot(world) {
 
   const turkeyX = state.turkey.x;
   const flame = makeHazard(HAZARD.FLAME, turkeyX - 40, { phase: 0 });
-  flame.h = 150;
-  flame.y = FIELD.groundY - 150;
+  flame.h = 240;
+  flame.y = FIELD.groundY - 240;
   flame.baseY = flame.y;
   flame.active = true;
   flame.warn = false;
   flame.intensity = 1;
+  flame.oven = false;
   course.hazards.push(flame);
 
-  const knifeA = makeHazard(HAZARD.KNIFE, turkeyX + 200, { phase: 0.6 });
-  const knifeB = makeHazard(HAZARD.KNIFE, turkeyX + 420, { fixed: true, phase: 2.1 });
+  const oven = makeHazard(HAZARD.FLAME, turkeyX - 209, { phase: 0 });
+  oven.h = 124;
+  oven.y = FIELD.groundY - 124;
+  oven.baseY = oven.y;
+  oven.active = false;
+  oven.warn = false;
+  oven.intensity = 0;
+  course.hazards.push(oven);
+
+  const knifeA = makeHazard(HAZARD.KNIFE, turkeyX + 185, { phase: 0.6 });
+  const knifeB = makeHazard(HAZARD.KNIFE, turkeyX + 385, { phase: 2.1 });
   for (const knife of [knifeA, knifeB]) {
-    knife.y = FIELD.groundY - 230;
+    knife.y = FIELD.groundY - 337;
     knife.baseY = knife.y;
     course.hazards.push(knife);
   }
 
-  const pot = makeHazard(HAZARD.POT, turkeyX + 520, { phase: 0.8, variant: 1 });
+  const pot = makeHazard(HAZARD.POT, turkeyX + 491, { phase: 0.8, variant: 1 });
   course.hazards.push(pot);
-  const steam = makeHazard(HAZARD.STEAM, turkeyX + 620, { phase: 0.2 });
+  const steam = makeHazard(HAZARD.STEAM, turkeyX + 593, { phase: 0.2 });
   steam.active = true;
   steam.intensity = 1;
   steam.warn = false;
