@@ -1,42 +1,59 @@
-// A working turkey-run-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Turkey Dodge, a
-// plain 2D canvas game where a turkey dodges the carving knives falling at it and catches corn, with a
-// title screen, score, lives and levels, game over and restart, flat colours and no sound. Build your
-// own turkey escape game (any genre: a runner, stealth, an arcade game; any library you vendor under
-// game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
-//
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Turkey Run: this entry's build program (Node 22, standard library only). It takes the playable
+// game/ folder and the screenshots/ renders that sit beside it, copies both into the grader's
+// output directory, and writes dossier.json, the manifest the judge reads, with the vendored
+// make.fun builder. Run it with `node main.ts`; locally set MAKEFUN_OUTPUT_DIR to stand in for
+// /output, and MAKEFUN_BOT_DIR to point at a repository other than this file's own directory.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+// The competition's caps, kept in one place so the dossier is built to exactly the limits the
+// scorer enforces: the source text budget, the screenshot count and size, and the game/ tree's
+// entry, byte and path budgets.
+const CAPS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+} as const;
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+// Where the entry lives and where its output goes: MAKEFUN_BOT_DIR lets the grader point at the
+// checkout, otherwise this program's own directory is the repository; MAKEFUN_OUTPUT_DIR stands
+// in for /output outside the container.
+const repoDir = process.env.MAKEFUN_BOT_DIR ?? import.meta.dirname;
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  }),
-);
+const gameSrc = join(repoDir, 'game');
+const shotsSrc = join(repoDir, 'screenshots');
+const dossierPath = join(outDir, 'dossier.json');
+
+// A missing game/ is a broken entry, so fail before touching the output directory.
+if (!existsSync(gameSrc)) throw new Error(`main.ts: no game/ directory at ${gameSrc}`);
+
+// Make the output directory and copy the playable tree and the renders into it. Recursive copies
+// guarantee the layout under /output matches the repository exactly, and an existing screenshots/
+// stays untouched when the entry has none.
+mkdirSync(outDir, { recursive: true });
+cpSync(gameSrc, join(outDir, 'game'), { recursive: true });
+mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+if (existsSync(shotsSrc)) cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true });
+
+// Build the dossier from the copied tree so the paths and hashes describe what is actually handed
+// in; buildDossier refuses a game/ or screenshots/ that breaks any cap above.
+const dossier = buildDossier(outDir, CAPS);
+writeFileSync(dossierPath, dossier);
+
+// Verify the write landed before reporting success: a dossier that is missing or empty would fail
+// the site's checks silently, so this throws instead.
+if (!existsSync(dossierPath) || statSync(dossierPath).size === 0) {
+  throw new Error(`main.ts: dossier.json was not written at ${dossierPath}`);
+}
+
+// One line the operator can read: how much was copied and where it landed.
+const countFiles = (dir: string): number =>
+  readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).length;
+const gameFiles = countFiles(join(outDir, 'game'));
+const shotFiles = countFiles(join(outDir, 'screenshots'));
+console.log(`Copied ${gameFiles} game files and ${shotFiles} screenshots to ${outDir}, with dossier.json`);
