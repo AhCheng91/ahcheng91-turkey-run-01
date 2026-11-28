@@ -3,7 +3,7 @@ import { PALETTE as P, STAGES, VIEW } from './config.js';
 import { roundRect, drawText, inkLine, paperPath, oval, drawGlow } from './lighting.js';
 import { drawControlsRow, number, drawFeather } from './hud.js';
 import { drawWoods } from './scenery.js';
-import { drawTurkey, createTurkey } from './turkey.js';
+import { createTurkey } from './turkey.js';
 import { drawFarmer } from './farmer.js';
 import { drawPumpkin } from './hazards.js';
 import { drawPosterScene, drawComposedTurkey } from './shots.js';

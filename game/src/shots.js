@@ -7,6 +7,7 @@ import { drawFarmer, readFarmerX } from './farmer.js';
 import { drawHayBale, drawPumpkin, drawCarvingKnife, drawFlameJet, drawHazard } from './hazards.js';
 import { drawCorn, drawPickup, drawDecoys } from './pickups.js';
 import { drawEffects } from './effects.js';
+import { drawTurkey } from './turkey.js';
 import { paperPath, oval, inkLine, drawGlow, drawContactShadow, drawCastShadow, endSceneLighting } from './lighting.js';
 export function readShotName(search = location.search) {
   const name = new URLSearchParams(search).get('shot'); return SHOT_NAMES.includes(name) ? name : null;
@@ -24,9 +25,9 @@ export function stageShot(game, name) {
   game.course.hazards = [hazard('flame', 412, 1), hazard('knife', 612, 0, -.22), hazard('knife', 774, 1, .24), hazard('steam', 873, 2), hazard('pin', 1129, 3)];
   game.course.pickups = [corn(935, -191), corn(1000, -230), corn(1070, -211)];
   if (name === 'cover' || name === 'title') {
-    game.turkey.x = 430; game.turkey.state = 'flap'; game.turkey.y = 0; game.turkey.grounded = true;
-    game.farmerX = 1000; game.farmerScale = 1.08; game.feathers = 3;
-    game.course.hazards = [hazard('knife', 830, 1, -.23)];
+    game.turkey.x = 410; game.turkey.state = 'run'; game.turkey.y = 0; game.turkey.grounded = true;
+    game.farmerX = 1030; game.farmerScale = 1.12; game.feathers = 3;
+    game.course.hazards = [hazard('knife', 780, 1, -.23)];
     game.course.pickups = [];
   }
   if (name === 'farmyard') {
@@ -34,13 +35,13 @@ export function stageShot(game, name) {
     game.corn = 12; game.ammo = 3; game.feathers = 2; game.elapsed = 16;
     game.farmer.gap = 9; game.farmer.state = 'CHASE'; game.farmerX = 233;
     game.farmerX = 215;
-    game.turkey.x = 455; game.turkey.y = -95; game.turkey.state = 'jump'; game.turkey.grounded = false;
+    game.turkey.x = 445; game.turkey.y = -141; game.turkey.state = 'jump'; game.turkey.grounded = false;
     game.course.hazards = [hazard('hay', 475), hazard('goose', 800), hazard('pumpkin', 985, 1)];
     game.course.pickups = [corn(620, -11), corn(668, -24)];
     game.combo = 1;
   }
   if (name === 'kitchen') {
-    game.turkey.x = 500; game.turkey.state = 'slide';
+    game.turkey.x = 505; game.turkey.y = 0; game.turkey.state = 'slide'; game.turkey.grounded = true;
     game.farmerX = 245;
     game.course.hazards = [hazard('flame', 330, 1), hazard('knife', 700, 0, -.12), hazard('knife', 860, 1, .1), hazard('steam', 770, 2)];
     game.course.pickups = [];
@@ -68,86 +69,14 @@ export function stageShot(game, name) {
 /* Presentation lives here so frozen photographs and live play share the same bird.
    The final canvas pass is called by HUD/screens; no simulation or collision code is replaced. */
 const sets = new Map();
+const photographs = new WeakMap();
 function sceneSet(game, poster = false) {
   const key = `${game.seed}:${poster}`;
   if (!sets.has(key)) sets.set(key, createScenery(game.seed, poster));
   return sets.get(key);
 }
-function blade(ctx, front) {
-  const shape = new Path2D('M-17 8 Q-28-38-28-112 C-30-160 30-160 28-112 Q28-38 17 8Z');
-  ctx.fillStyle = front ? '#D8A05E' : '#A96B34'; ctx.fill(shape);
-  ctx.save(); ctx.clip(shape);
-  paperPath(ctx, 'M-15 8 Q-23-36-20-73 Q0-85 20-73 Q23-36 15 8Z', '#F3DFB8', '#DDC18E', '#F3DFB8', 0, -80, 8);
-  ctx.fillStyle = '#B5763C'; ctx.fillRect(-34, -112.5, 68, 22.5);
-  ctx.fillStyle = '#6B3A22'; ctx.fillRect(-34, -153, 68, 13);
-  inkLine(ctx, 'M0 0 Q-2-37 0-82', '#F3DFB8', 1);
-  ctx.restore();
-}
-function solidFan(ctx, flat = false) {
-  ctx.save(); ctx.translate(flat ? -55 : -46, flat ? 5 : 20);
-  if (flat) { ctx.rotate(-.05); ctx.scale(1.12, .28); }
-  // A joined underpainting closes every seam; the overlapping tips make the scalloped rim.
-  ctx.beginPath(); ctx.moveTo(0, 8); ctx.arc(0, 0, 137, -175 * Math.PI / 180, -25 * Math.PI / 180); ctx.closePath();
-  ctx.fillStyle = '#A96B34'; ctx.fill(); ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 3; ctx.stroke();
-  for (const row of [[0, 2, 4, 6, 8], [1, 3, 5, 7]]) for (const i of row) {
-    ctx.save(); ctx.rotate((-85 + i * 18.75) * Math.PI / 180); blade(ctx, i % 2 === 1); ctx.restore();
-  }
-  ctx.restore();
-}
-function birdLeg(ctx, hipX, pose, far, stride) {
-  const dark = '#6B3A22', gold = far ? '#B87939' : '#E6A652';
-  let kneeX = hipX + (far ? -14 : 10), kneeY = 90, ankleX = hipX + stride * (far ? -20 : 20), ankleY = 130;
-  if (pose === 'jump' || pose === 'flap') { kneeX = hipX + 18; kneeY = 49; ankleX = hipX + 6; ankleY = 57; }
-  if (pose === 'slide' || pose === 'hidden') { kneeX = hipX + (far ? -15 : 31); kneeY = 27; ankleX = hipX + (far ? -31 : 88); ankleY = 29; }
-  const d = `M${hipX} 46 L${kneeX} ${kneeY} L${ankleX} ${ankleY} l25 1 m-17 0 l12 6 m-16-6 l9 9`;
-  inkLine(ctx, d, dark, 9); inkLine(ctx, d, gold, 5);
-}
-let freedomBird;
 export function drawComposedTurkey(ctx, turkey, time, options = {}) {
-  const pose = options.pose ?? turkey.state, low = pose === 'slide' || pose === 'hidden';
-  const x = options.x ?? turkey.x, y = options.y ?? VIEW.ground + turkey.y - (low ? 52 : 132), scale = options.scale ?? 1;
-  if (options.silhouette) {
-    if (!freedomBird) {
-      freedomBird = document.createElement('canvas'); freedomBird.width = 440; freedomBird.height = 360;
-      const mask = freedomBird.getContext('2d');
-      drawComposedTurkey(mask, turkey, 0, { x: 235, y: 175, scale: 1, pose: 'run' });
-      mask.globalCompositeOperation = 'source-in'; mask.fillStyle = '#293F3C'; mask.fillRect(0, 0, 440, 360);
-    }
-    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-    ctx.shadowColor = '#FFE8AA'; ctx.shadowBlur = 14;
-    ctx.filter = 'drop-shadow(-2px -3px 0 #FFE6A2) drop-shadow(2px 0 0 #D6C688)';
-    ctx.drawImage(freedomBird, -235, -175); ctx.restore(); return;
-  }
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-  const stride = Math.sin(time * 19);
-  ctx.save(); if (pose === 'jump') ctx.translate(25, 0); solidFan(ctx, low); ctx.restore();
-  birdLeg(ctx, -20, pose, true, stride);
-  // Far wing, egg-shaped breast, then the near wing give the hero a three-quarter turn.
-  if (!low) paperPath(ctx, 'M25-34 Q77-83 84-48 Q87-27 49-6Z', '#BD8044', '#8A4E28', '#6B3A22', 2, -83, 0);
-  oval(ctx, 0, 0, low ? 84 : 68, low ? 42 : 79, '#C98B4A', '#8A4E28', low ? -.08 : -.18, '#6B3A22', 2.5);
-  ctx.save(); ctx.globalAlpha = .37; oval(ctx, 18, -20, low ? 53 : 44, low ? 23 : 55, '#F4CF8D', '#C98B4A', -.2, '#C98B4A', 0); ctx.restore();
-  birdLeg(ctx, 17, pose, false, stride);
-  ctx.save(); ctx.translate(-17, low ? -6 : -5);
-  ctx.rotate(options.lifted ? -.85 : pose === 'jump' || pose === 'flap' ? -.43 : .16);
-  paperPath(ctx, 'M-36-20 Q-25-62 9-51 Q34-47 41-18 L62-6 L38-2 L60 9 L33 9 L48 22 Q-8 30-36-20Z', '#D8A05E', '#9D6032', '#754126', 2, -60, 30);
-  inkLine(ctx, 'M-25-22 Q-15-47 8-39 M-8-3 L31 13 M2-14 L37 3', '#EBC58B', 2); ctx.restore();
-  const hx = low ? 82 : 61, hy = low ? -91 : -115;
-  paperPath(ctx, low ? 'M41-20 Q55-51 66-82 L88-82 Q88-55 74-24Z' : 'M24-51 Q38-77 46-108 L67-109 Q65-82 59-59Z', '#C98B4A', '#8A4E28', '#6B3A22', 2, hy, -20);
-  inkLine(ctx, low ? 'M63-64 L82-61' : 'M43-88 L64-85', '#F3DFB8', 5);
-  oval(ctx, hx, hy, 23, 25, '#E2C2A0', '#C9A98F', -.07, '#6B3A22', 2);
-  paperPath(ctx, `M${hx + 16} ${hy - 2} Q${hx + 30} ${hy - 5} ${hx + 43} ${hy + 5} Q${hx + 30} ${hy + 13} ${hx + 17} ${hy + 10}Z`, '#FFD57C', '#D78A38', '#754421', 1.5, hy - 5, hy + 13);
-  inkLine(ctx, `M${hx + 20} ${hy + 5} l18 0`, '#80502A', 1);
-  oval(ctx, hx + 8, hy - 5, 6, 7, '#FFFCED', '#FFFCED', 0, '#6B3A22', 1);
-  oval(ctx, hx + 10, hy - 4, 3, 4, '#30221C', '#30221C', 0, '#30221C', 0);
-  oval(ctx, hx + 11, hy - 6, 1.1, 1.4, '#FFFFFF', '#FFFFFF', 0, '#FFFFFF', 0);
-  inkLine(ctx, `M${hx + 1} ${hy - 16} q7 -4 15 0`, '#6B3A22', 2.5);
-  paperPath(ctx, `M${hx + 18} ${hy + 10} Q${hx + 33} ${hy + 12} ${hx + 28} ${hy + 31} Q${hx + 24} ${hy + 44} ${hx + 15} ${hy + 35} Q${hx + 9} ${hy + 27} ${hx + 18} ${hy + 10}Z`, '#E34D37', '#AE2724', '#79271F', 1.5, hy + 10, hy + 40);
-  paperPath(ctx, `M${hx + 17} ${hy - 7} q3 -15 11 -9 q5 7 -5 12Z`, '#D83E2E', '#B52F27', '#79271F', 1, hy - 16, hy);
-  inkLine(ctx, low ? 'M-67-12 Q-85 7-67 21' : 'M-51-42 Q-71-2-53 32', '#E9B876', 2);
-  if (low) {
-    inkLine(ctx, 'M-107 42 L-187 45 M-97 55 L-157 58', '#E2BE83B8', 3);
-  }
-  ctx.restore();
+  drawTurkey(ctx, turkey, time, options);
 }
 export function drawDriftingFeather(ctx, x, y, angle = -.5, scale = 1) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(scale, scale);
@@ -183,33 +112,56 @@ function peckingGoose(ctx, x, y) {
   inkLine(ctx, `M${x - 15} ${y - 8} v8 h-17 M${x + 12} ${y - 7} v8 h16`, '#CF853B', 4);
 }
 export function drawPosterScene(ctx, game, time) {
+  if (game.shot && photographs.has(game)) { ctx.drawImage(photographs.get(game), 0, 0); return; }
+  if (game.shot) {
+    const frame = document.createElement('canvas'); frame.width = 1280; frame.height = 720;
+    paintPosterScene(frame.getContext('2d'), game, time); photographs.set(game, frame); ctx.drawImage(frame, 0, 0); return;
+  }
+  paintPosterScene(ctx, game, time);
+}
+function paintPosterScene(ctx, game, time) {
   const set = sceneSet(game, true);
   ctx.save(); ctx.filter = 'brightness(1.08) blur(2px)'; drawScenery(ctx, set, 2, 0, time); endSceneLighting(ctx);
-  stagedFarmer(ctx, game, 1000, 643, 1.08, true);
-  knife(ctx, 830, 360, -.2, 150, 60);
+  stagedFarmer(ctx, game, 1030, 690, 1.12, true);
   drawForeground(ctx, set, 2); ctx.restore();
+  knife(ctx, 780, 300, -.2, 150, 70);
+  knife(ctx, 930, 520, -1.15, 75, 0);
   const space = ctx.createLinearGradient(0, 0, 0, 335); space.addColorStop(0, '#211313D9'); space.addColorStop(.78, '#211313A6'); space.addColorStop(1, '#21131300');
   ctx.fillStyle = space; ctx.fillRect(0, 0, 730, 335);
-  drawContactShadow(ctx, 430, 672, 175);
-  drawComposedTurkey(ctx, game.turkey, time, { x: 430, y: 470, scale: 1.485, pose: 'run', lifted: true });
+  ctx.save(); ctx.translate(430, 690); ctx.scale(1, .18); drawGlow(ctx, 0, 0, 190, '255,174,65', .4); ctx.restore();
+  drawTurkey(ctx, game.turkey, time, { x: 410, y: 690, scale: 1.28, pose: 'standing' });
+  ctx.save(); ctx.translate(410, 690); ctx.scale(.91 * 1.28, .91 * 1.28);
+  ctx.strokeStyle = '#FFD9A0'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.shadowColor = '#FFC46A'; ctx.shadowBlur = 5;
+  ctx.beginPath(); ctx.ellipse(78, -246, 26, 23, -.08, Math.PI * 1.1, Math.PI * 1.85); ctx.stroke();
+  inkLine(ctx, 'M81-222 C78-205 69-197 64-187', '#FFD9A0', 2.5);
+  ctx.translate(0, -150); ctx.rotate(.21);
+  ctx.beginPath(); ctx.ellipse(44, 2, 44, 52, .07, -1.13, 1.13); ctx.stroke(); ctx.restore();
   for (const [x, y, a, s] of [[226, 462, -.8, .66], [624, 396, .7, .63], [694, 492, 1.1, .51], [265, 576, -.5, .56]]) drawDriftingFeather(ctx, x, y, a, s);
 }
 export function drawPlayComposition(ctx, game, time) {
   if (!['playing', 'paused'].includes(game.mode)) return;
+  if (game.shot && photographs.has(game)) { ctx.drawImage(photographs.get(game), 0, 0); return; }
+  if (game.shot) {
+    const frame = document.createElement('canvas'); frame.width = 1280; frame.height = 720;
+    paintPlayComposition(frame.getContext('2d'), game, time); photographs.set(game, frame); ctx.drawImage(frame, 0, 0); return;
+  }
+  paintPlayComposition(ctx, game, time);
+}
+function paintPlayComposition(ctx, game, time) {
   const set = sceneSet(game), staged = Boolean(game.shot), camera = game.sceneCamera ?? game.camera;
   drawScenery(ctx, set, game.stage, camera, time);
   if (game.shot === 'farmyard') {
     endSceneLighting(ctx);
     ctx.save(); ctx.translate(285, 556); ctx.scale(1, .3); drawGlow(ctx, 0, 0, 72, '255,190,91', .5); ctx.restore();
-    stagedFarmer(ctx, game, 215, 555, .9);
-    drawCastShadow(ctx, 475, 658, 150);
-    ctx.save(); ctx.translate(475, 658); ctx.scale(150 / 132, 110 / 88); drawHayBale(ctx, 0, 0); ctx.restore();
-    oval(ctx, 455, 548, 42, 5, '#4B302A70', '#4B302A00', 0, '#4B302A', 0);
+    stagedFarmer(ctx, game, 215, 560, .9);
+    drawCastShadow(ctx, 400, 548, 100);
+    drawHayBale(ctx, 400, 548);
+    oval(ctx, 435, 460, 30, 5, '#4B302A70', '#4B302A00', 0, '#4B302A', 0);
     peckingGoose(ctx, 800, 600); drawCastShadow(ctx, 985, 602, 84); drawPumpkin(ctx, 985, 602, 1, -.35);
     inkLine(ctx, 'M938 558 Q923 578 935 597 M928 549 Q908 575 920 598', '#F1C67D', 2);
     drawCorn(ctx, 620, 585, .75, -.3); drawCorn(ctx, 668, 572, .75, .2);
     drawForeground(ctx, set, 0);
-    drawComposedTurkey(ctx, game.turkey, time, { x: 455, y: 425, scale: 1.12, pose: 'jump' });
+    drawTurkey(ctx, game.turkey, time, { x: 445, y: 455, scale: 1, pose: 'jump' });
     for (const [x, y, a] of [[345, 375, -.7], [315, 398, -.3], [363, 349, .6]]) drawDriftingFeather(ctx, x, y, a, .65);
     return;
   }
@@ -218,13 +170,12 @@ export function drawPlayComposition(ctx, game, time) {
     roundDoorway(ctx);
     stagedFarmer(ctx, game, 245, 610, .87);
     drawFlameJet(ctx, 330, 660, time, .92);
-    knife(ctx, 700, 455, -.12); knife(ctx, 860, 470, .1);
+    knife(ctx, 700, 435, -.12); knife(ctx, 860, 455, .1);
     knife(ctx, 1140, 555, -1.15, 90, 0);
     ctx.save(); ctx.globalAlpha = .32; ctx.filter = 'blur(2px)';
     inkLine(ctx, 'M770 430 C733 408 800 397 770 380 S760 348 780 333 M790 415 Q811 394 791 377', '#EFE3CB', 8); ctx.restore();
     drawForeground(ctx, set, 2);
-    drawContactShadow(ctx, 500, 658, 147);
-    drawComposedTurkey(ctx, game.turkey, time, { x: 500, y: 600, scale: 1.3, pose: 'slide' });
+    drawTurkey(ctx, game.turkey, time, { x: 505, y: 655, scale: 1.53, pose: 'slide' });
     return;
   }
   drawEffects(ctx, game.effects, game.camera, 'back');
@@ -236,7 +187,7 @@ export function drawPlayComposition(ctx, game, time) {
   drawContactShadow(ctx, game.turkey.x, VIEW.ground, 100, game.turkey.y);
   const low = ['slide', 'hidden'].includes(game.turkey.state);
   // Match the original collision silhouette: the illustration follows state but never writes it.
-  drawComposedTurkey(ctx, game.turkey, time, { scale: low ? .9 : .83, y: VIEW.ground + game.turkey.y - (low ? 48 : 110) });
+  drawComposedTurkey(ctx, game.turkey, time, { scale: .91, y: VIEW.ground + game.turkey.y });
   if (game.turkey.hidden) {
     for (const cover of game.course.covers) {
       const x = cover.x - game.camera; if (x < -250 || x > 1400) continue;

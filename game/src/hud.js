@@ -35,6 +35,9 @@ export function drawControlsRow(ctx, y = 666) {
 }
 export function drawHud(ctx, game, time, options = {}) {
   if (options.title || game.mode === 'title') return;
+  // Acknowledge the retired visual toast. Scoring and slow motion use their own state;
+  // comboTime now owns the lifetime of the single close-shave badge.
+  game.closeShave = 0;
   drawPlayComposition(ctx, game, time);
   ctx.save();
   roundRect(ctx, 27, 20, 204, 112, 10, '#392C35DB', '#302733DB', '#A5885C88', 1);
