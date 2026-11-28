@@ -206,8 +206,8 @@ export function createKitchen(scene) {
       scene.traverse((object) => { if (object.isLight) object.intensity = 0; });
       scene.background.set('#110b09'); scene.fog.color.set('#160e0b'); scene.fog.density = 0.032;
       const room = new THREE.Group(); room.name = 'kitchen poster room'; room.position.z = -160; root.add(room);
-      const plaster = mat('#2a1c18', { roughness: 1 });
-      const blackIron = mat('#211e1c', { metalness: 0.65, roughness: 0.4 });
+      const plaster = mat('#2a1c18', { roughness: 1, emissive: '#241713', emissiveIntensity: 0.7 });
+      const blackIron = mat('#211e1c', { metalness: 0.65, roughness: 0.4, emissive: '#241713', emissiveIntensity: 0.22 });
       const ironEdge = mat('#655144', { metalness: 0.5, roughness: 0.35 });
       const oak = mat('#50301d', { roughness: 0.92 });
       const burnished = mat('#b76b38', { metalness: 0.6, roughness: 0.27 });
@@ -301,6 +301,8 @@ export function createKitchen(scene) {
       block(room, blackIron, [1.15, 4.7, -0.6], [1.1, 0.9, 0.65]);
 
       const fireLight = new THREE.PointLight('#ff8f38', 115, 15, 2); fireLight.position.set(1.1, 1.05, 1.55); room.add(fireLight);
+      const mouthBounce = new THREE.PointLight('#ff8a3c', 3, 9); mouthBounce.position.set(1.15, 1.05, 1.12); room.add(mouthBounce);
+      const featherFill = new THREE.PointLight('#ffd1a0', 5, 8); featherFill.position.set(-0.1, 3.4, 4.2); room.add(featherFill);
       const reflectedFire = new THREE.PointLight('#ffb355', 12, 7, 2); reflectedFire.position.set(-1.3, 0.35, 2); room.add(reflectedFire);
       const rimFire = new THREE.PointLight('#ff9c40', 18, 7, 2); rimFire.position.set(0.7, 1.5, 1.3); room.add(rimFire);
       const floorBounce = new THREE.PointLight('#ffbd75', 17, 6, 2); floorBounce.position.set(0.6, 0.8, 4.8); room.add(floorBounce);
@@ -346,14 +348,24 @@ export function createKitchen(scene) {
       const knife = new THREE.Group(); knife.name = 'near carving knife'; knife.position.set(-0.43, 2.3, 6); knife.rotation.set(1.14, 0, -0.43); room.add(knife);
       const blade = new THREE.Shape(); blade.moveTo(0, 0.12); blade.lineTo(1.4, 0.055);
       blade.bezierCurveTo(1.31, -0.075, 1.0, -0.12, 0, -0.12); blade.closePath();
-      const steelFace = mat('#a9aead', { metalness: 0.35, roughness: 0.27, emissive: '#6c716e', emissiveIntensity: 0.33 });
-      mesh(knife, new THREE.ExtrudeGeometry(blade, { depth: 0.027, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.008, bevelSegments: 1 }), steelFace);
-      const bevel = new THREE.Shape(); bevel.moveTo(0, -0.12); bevel.lineTo(0, -0.085); bevel.bezierCurveTo(0.85, -0.09, 1.27, -0.035, 1.4, 0.055); bevel.bezierCurveTo(1.31, -0.075, 1.0, -0.12, 0, -0.12);
-      mesh(knife, new THREE.ShapeGeometry(bevel, 32), hot('#ffe0a4'), [0, 0, 0.045]);
-      block(knife, mat('#3e2015'), [-0.25, 0, 0.02], [0.46, 0.16, 0.105]);
+      const steelMap = canvasTexture((x) => {
+        const sheen = x.createLinearGradient(0, 0, 32, 256);
+        for (const [stop, color] of [[0, '#aebdc3'], [0.18, '#697b86'], [0.48, '#35434d'], [0.7, '#71838c'], [1, '#c0cdd1']]) sheen.addColorStop(stop, color);
+        x.fillStyle = sheen; x.fillRect(0, 0, 256, 256);
+      }, [1, 1]);
+      const steelFace = mat('#9aa9af', { map: steelMap, metalness: 0.65, roughness: 0.25, emissive: '#79898e', emissiveMap: steelMap, emissiveIntensity: 0.4 });
+      const bladeGeometry = new THREE.ExtrudeGeometry(blade, { depth: 0.027, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.008, bevelSegments: 1 });
+      const bladePositions = bladeGeometry.attributes.position, bladeUVs = bladeGeometry.attributes.uv;
+      for (let i = 0; i < bladePositions.count; i++) bladeUVs.setXY(i, bladePositions.getX(i) / 1.4, (bladePositions.getY(i) + 0.12) / 0.24);
+      mesh(knife, bladeGeometry, steelFace);
+      const bevel = new THREE.Shape(); bevel.moveTo(0, -0.12); bevel.lineTo(0, -0.108); bevel.bezierCurveTo(0.9, -0.105, 1.29, -0.055, 1.4, 0.055); bevel.bezierCurveTo(1.31, -0.075, 1.0, -0.12, 0, -0.12);
+      mesh(knife, new THREE.ShapeGeometry(bevel, 32), hot('#e3edf0'), [0, 0, 0.045]);
+      block(knife, mat('#754327', { roughness: 0.65, emissive: '#63351c', emissiveIntensity: 0.45 }), [-0.25, 0, 0.02], [0.46, 0.16, 0.105]);
+      for (const y of [-0.045, 0.035]) block(knife, mat('#ae7441', { emissive: '#6a3d22', emissiveIntensity: 0.4 }), [-0.25, y, 0.074], [0.37, 0.006, 0.002]);
       block(knife, burnished, [-0.025, 0, 0.02], [0.055, 0.27, 0.12]);
       block(knife, blackIron, [-0.48, 0, 0.02], [0.045, 0.18, 0.12]);
-      for (const x of [-0.12, -0.3, -0.43]) mesh(knife, new THREE.SphereGeometry(0.013, 8, 6), rimMetal, [x, 0, 0.078], [1, 1, 0.4]);
+      const brass = mat('#d6aa58', { metalness: 0.7, roughness: 0.24, emissive: '#b88a3d', emissiveIntensity: 0.4 });
+      for (const x of [-0.12, -0.3, -0.43]) mesh(knife, new THREE.SphereGeometry(0.016, 8, 6), brass, [x, 0, 0.078], [1, 1, 0.4]);
       for (let i = 0; i < 2; i++) {
         const ghost = knife.clone(true); ghost.name = `knife speed ghost ${i + 1}`;
         ghost.position.add(new THREE.Vector3(-0.08 - i * 0.07, 0.11 + i * 0.12, -0.2 - i * 0.12)); ghost.rotation.z += 0.055 + i * 0.04;

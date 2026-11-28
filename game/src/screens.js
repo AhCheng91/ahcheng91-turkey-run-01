@@ -184,14 +184,15 @@ export function createEndScenes(scene) {
     star.position.set(x, y, z); star.scale.set(0.28, 0.28, 1); night.add(star);
     mesh(night, new THREE.CircleGeometry(0.027, 12), new THREE.MeshBasicMaterial({ color: '#f4f5ee', fog: false, toneMapped: false }), [x, y, z + 0.02]);
   }
-  const floor = mesh(night, new THREE.PlaneGeometry(150, 26), mat('#49352e'), [0, -0.05, -2]); floor.rotation.x = -Math.PI / 2;
+  const landscape = (color) => new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false });
+  const floor = mesh(night, new THREE.PlaneGeometry(150, 26), landscape('#171e2c'), [0, -0.05, -2]); floor.rotation.x = -Math.PI / 2;
   const pathGeometry = new THREE.PlaneGeometry(7, 26, 32, 1), pathVertices = pathGeometry.attributes.position;
   for (let i = 0; i < pathVertices.count; i++) {
     const x = pathVertices.getX(i);
     pathVertices.setZ(i, 0.025 * (1 - (x / 3.5) ** 2) - 0.018 * Math.exp(-((Math.abs(x) - 1.3) ** 2) / 0.05));
   }
   pathGeometry.computeVertexNormals();
-  const path = mesh(night, pathGeometry, mat('#ad8059', { map: makeDirtTexture(createRandom(91)) }), [3.65, -0.015, -2]); path.rotation.x = -Math.PI / 2;
+  const path = mesh(night, pathGeometry, mat('#414957', { map: makeDirtTexture(createRandom(91)) }), [3.65, -0.015, -2]); path.rotation.x = -Math.PI / 2;
   for (let i = 0; i < 18; i++) {
     const x = 3.65 + Math.sin(i * 7.4) * 2.3, z = Math.cos(i * 4.1) * 3.5;
     mesh(night, new THREE.DodecahedronGeometry(0.035 + i % 3 * 0.01), mat('#b18c66'), [x, 0.01, z], [1.5, 0.5, 1]);
@@ -202,10 +203,10 @@ export function createEndScenes(scene) {
     const bark = mesh(night, new THREE.BoxGeometry(0.035, 0.5, 0.035), dark, [3.65 + Math.sin(i / 11 * Math.PI * 2), 0.3, Math.cos(i / 11 * Math.PI * 2)]);
     bark.rotation.z = Math.sin(i) * 0.08;
   }
-  const pine = new THREE.MeshBasicMaterial({ color: '#29283c' });
-  const ridge = new THREE.Group(); ridge.position.y = -2.4; night.add(ridge);
+  const pine = landscape('#435571');
+  const ridge = new THREE.Group(); ridge.position.y = -0.3; night.add(ridge);
   for (let i = 0; i < 3; i++) {
-    const hill = mesh(ridge, new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({ color: ['#53566f', '#43495f', '#343e54'][i] }),
+    const hill = mesh(ridge, new THREE.SphereGeometry(1, 40, 20), landscape(['#455573', '#3b4c68', '#31425e'][i]),
       [-19 + i * 20, -2.4, -55 + i * 9], [30, 3.2 - i * 0.4, 10]); hill.castShadow = false;
   }
   for (let i = 0; i < 30; i++) {
@@ -213,10 +214,26 @@ export function createEndScenes(scene) {
     for (let tier = 0; tier < 3; tier++) mesh(ridge, new THREE.ConeGeometry(height * (0.27 - tier * 0.055), height * .64, 7), pine,
       [-36 + i * 2.5, height * (0.34 + tier * 0.2), -27 - i % 3 * 3]);
   }
-  const mist = glowSprite('#b1baca', 0.2); mist.material.blending = THREE.NormalBlending;
+  const midHill = mesh(night, new THREE.SphereGeometry(1, 48, 24), landscape('#293a53'), [9, -2.1, -17], [35, 3.2, 7]); midHill.castShadow = false;
+  const bank = new THREE.Shape(); bank.moveTo(-35, -12); bank.lineTo(-35, 0);
+  const bankHeight = (x) => 0.12 + Math.sin(x * 0.22) * 0.18 + Math.sin(x * 0.53) * 0.07;
+  for (let x = -35; x <= 35; x += 0.5) bank.lineTo(x, bankHeight(x));
+  bank.lineTo(35, -12); bank.closePath();
+  mesh(night, new THREE.ShapeGeometry(bank), landscape('#141d2a'), [0, 0, -3.5]).castShadow = false;
+  const grass = new THREE.Shape(); grass.moveTo(-0.08, 0); grass.lineTo(-0.13, 0.22); grass.lineTo(-0.01, 0.07); grass.lineTo(0.025, 0.32); grass.lineTo(0.065, 0.05); grass.lineTo(0.17, 0.18); grass.lineTo(0.12, 0); grass.closePath();
+  const grassGeometry = new THREE.ShapeGeometry(grass), grassMaterial = landscape('#202d3d');
+  for (let i = 0; i < 52; i++) {
+    const x = -16 + i * 0.63, size = 0.65 + i % 4 * 0.18;
+    mesh(night, grassGeometry, grassMaterial, [x, bankHeight(x) - 0.025, -3.46], [size, size, 1]).castShadow = false;
+  }
+  for (const [x, y, z] of [[-4.8, 0.55, -3], [1.4, 0.8, -4], [7.8, 1.15, -3], [10.8, 1.9, -8]]) {
+    const fly = glowSprite('#ffd18a', 0.7); fly.material.map = softMap;
+    fly.position.set(x, y, z); fly.scale.set(0.11, 0.11, 1); night.add(fly);
+    mesh(night, new THREE.CircleGeometry(0.014, 8), landscape('#ffdda1'), [x, y, z + 0.01]).castShadow = false;
+  }
+  const mist = glowSprite('#a8bed7', 0.17); mist.material.blending = THREE.NormalBlending;
   mist.material.map = softMap;
-  mist.material.depthTest = false;
-  mist.name = 'escape mist'; mist.position.set(3, -2.5, -23); mist.scale.set(64, 2.4, 1); night.add(mist);
+  mist.name = 'escape mist'; mist.position.set(3, 0.7, -18); mist.scale.set(64, 1.4, 1); night.add(mist);
   const rim = new THREE.DirectionalLight('#e0eaff', 0.8); rim.position.set(6, 6, 2); night.add(rim);
   const sideRim = new THREE.PointLight('#ffca84', 22, 12, 1.4); sideRim.position.set(3.4, 3.5, -2); night.add(sideRim);
   const fill = new THREE.PointLight('#b9d8ff', 9, 15, 1.4); fill.position.set(6.8, 4, 5.5); night.add(fill);
