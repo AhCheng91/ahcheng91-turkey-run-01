@@ -1,651 +1,277 @@
-import { COLORS, FIELD, FONT, TURKEY, TURKEY_SCALE } from './config.js';
+/* The escape artist: nine hand-painted tail feathers and a warm, articulated silhouette. */
+import { VIEW, MOTION, PALETTE as P } from './config.js';
+import { integrateTurkey } from './physics.js';
+import { drawGlow, drawContactShadow, drawText } from './lighting.js';
 
-export const TURKEY_EVENT_JUMP = 1;
-export const TURKEY_EVENT_DASH = 2;
-export const TURKEY_EVENT_DUCK = 4;
-export const TURKEY_EVENT_LAND = 8;
-export const TURKEY_EVENT_LAND_BIG = 16;
+const INK = '#6B3A22';
+const BODY_LIGHT = '#C98B4A';
+const BODY_DARK = '#8A4E28';
 
 export function createTurkey() {
-  return {
-    x: 0,
-    y: FIELD.groundY,
-    vy: 0,
-    width: TURKEY.width * TURKEY_SCALE,
-    height: TURKEY.height * TURKEY_SCALE,
-    duckHeight: TURKEY.duckHeight * TURKEY_SCALE,
-    onGround: true,
-    coyote: 0,
-    dashTime: 0,
-    dashGraceTime: 0,
-    dashCooldown: 0,
-    duckTime: 0,
-    stumbleTime: 0,
-    graceTime: 0,
-    animTime: 0,
-    legPhase: 0,
-    tailPhase: 0,
-    facing: 1,
-    trail: [],
-    distanceRun: 0,
-  };
+  return { x: VIEW.heroX, y: 0, previousY: 0, vy: 0, grounded: true, state: 'run', flaps: 1, coyote: 0.1, jumpHold: 0, dash: 0, dashCooldown: 0, hurt: 0, stumble: 0, flapPose: 0, anim: 0, hidden: false };
 }
 
-export function updateTurkey(turkey, dt, controls, runSpeed) {
-  let events = 0;
-  turkey.animTime += dt;
-  turkey.tailPhase += dt * (3 + runSpeed / 170);
-
-  const stunned = turkey.stumbleTime > 0;
-  const dashing = turkey.dashTime > 0;
-
-  let speed = runSpeed;
-  if (dashing) speed *= TURKEY.dashMultiplier;
-  if (stunned) speed *= 0.2;
-  turkey.x += speed * dt;
-  turkey.distanceRun += speed * dt;
-  turkey.legPhase += dt * (turkey.onGround ? Math.max(5, speed / 26) : 5.5);
-
-  if (turkey.onGround) turkey.coyote = TURKEY.coyoteTime;
-  else turkey.coyote = Math.max(0, turkey.coyote - dt);
-
-  if (!stunned) {
-    if (controls.jumpBuffer > 0 && turkey.coyote > 0 && !dashing) {
-      turkey.vy = TURKEY.jumpVelocity;
-      turkey.onGround = false;
-      turkey.coyote = 0;
-      controls.jumpBuffer = 0;
-      events |= TURKEY_EVENT_JUMP;
-    }
-    if (controls.dashBuffer > 0 && turkey.dashCooldown <= 0) {
-      turkey.dashTime = TURKEY.dashDuration;
-      turkey.dashGraceTime = TURKEY.dashGraceDuration;
-      turkey.dashCooldown = TURKEY.dashCooldown;
-      turkey.duckTime = 0;
-      controls.dashBuffer = 0;
-      events |= TURKEY_EVENT_DASH;
-    }
-    if (controls.duckBuffer > 0 && turkey.onGround && !dashing) {
-      turkey.duckTime = TURKEY.duckDuration;
-      controls.duckBuffer = 0;
-      events |= TURKEY_EVENT_DUCK;
-    }
+export function updateTurkey(turkey, input, dt, inCover, sound) {
+  turkey.anim += dt; turkey.dashCooldown = Math.max(0, turkey.dashCooldown - dt);
+  turkey.dash = Math.max(0, turkey.dash - dt); turkey.hurt = Math.max(0, turkey.hurt - dt);
+  turkey.stumble = Math.max(0, turkey.stumble - dt); turkey.flapPose = Math.max(0, turkey.flapPose - dt);
+  if (input.take('dash') && turkey.dashCooldown <= 0) { turkey.dash = MOTION.dashDuration; turkey.dashCooldown = MOTION.dashCooldown; sound('dash'); }
+  if ((turkey.grounded || turkey.coyote > 0 || turkey.flaps > 0) && input.take('jump')) {
+    if (turkey.grounded || turkey.coyote > 0) { turkey.vy = MOTION.jumpVelocity; turkey.jumpHold = 0; turkey.grounded = false; turkey.coyote = 0; sound('jump'); }
+    else if (turkey.flaps > 0) { turkey.vy = MOTION.flapVelocity; turkey.flaps--; turkey.flapPose = .35; turkey.jumpHold = 0; sound('flap'); }
   }
-
-  if (!turkey.onGround) {
-    if (!controls.jumpHeld && turkey.vy < TURKEY.jumpCutVelocity) turkey.vy = TURKEY.jumpCutVelocity;
-    turkey.vy += TURKEY.gravity * dt;
-    turkey.y += turkey.vy * dt;
-    if (turkey.y >= FIELD.groundY) {
-      const impact = turkey.vy;
-      turkey.y = FIELD.groundY;
-      turkey.vy = 0;
-      turkey.onGround = true;
-      events |= TURKEY_EVENT_LAND;
-      if (impact > 720) events |= TURKEY_EVENT_LAND_BIG;
-    }
-  }
-
-  if (turkey.dashTime > 0) {
-    turkey.trail.push({ x: turkey.x, y: turkey.y, duckTime: turkey.duckTime, onGround: turkey.onGround });
-    if (turkey.trail.length > 7) turkey.trail.shift();
-  } else if (turkey.trail.length > 0) {
-    turkey.trail.shift();
-  }
-
-  turkey.dashTime = Math.max(0, turkey.dashTime - dt);
-  turkey.dashGraceTime = Math.max(0, turkey.dashGraceTime - dt);
-  turkey.dashCooldown = Math.max(0, turkey.dashCooldown - dt);
-  turkey.duckTime = Math.max(0, turkey.duckTime - dt);
-  turkey.stumbleTime = Math.max(0, turkey.stumbleTime - dt);
-  turkey.graceTime = Math.max(0, turkey.graceTime - dt);
-
-  return events;
+  integrateTurkey(turkey, dt, input.held('jump'));
+  turkey.hidden = input.held('slide') && turkey.grounded && inCover;
+  turkey.state = turkey.stumble > 0 ? 'stumble' : turkey.dash > 0 ? 'dash' : turkey.hidden ? 'hidden' : input.held('slide') && turkey.grounded ? 'slide' : turkey.flapPose > 0 ? 'flap' : !turkey.grounded ? 'jump' : 'run';
 }
 
-export function turkeyBox(turkey) {
-  const ducking = turkey.duckTime > 0 && turkey.onGround;
-  const height = ducking ? turkey.duckHeight : turkey.height;
-  return {
-    x: turkey.x - turkey.width / 2,
-    y: turkey.y - height,
-    width: turkey.width,
-    height,
-  };
-}
+export function stumbleTurkey(turkey) { turkey.hurt = MOTION.hurtDuration; turkey.stumble = MOTION.stumbleDuration; turkey.vy = -175; }
 
-export function turkeyInvulnerable(turkey) {
-  return turkey.dashTime > 0 || turkey.dashGraceTime > 0 || turkey.graceTime > 0;
-}
-
-function featherPath(ctx, length, width) {
+function drawFeatherBlade(ctx, length, width, backRow = false) {
+  const cream = backRow ? '#D8C8A7' : '#F3DFB8';
+  const band = backRow ? '#9F6839' : '#B5763C';
+  const dark = backRow ? '#58341F' : INK;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(length * 0.18, -width * 0.55, length * 0.55, -width * 0.95, length * 0.88, -width * 0.42);
-  ctx.quadraticCurveTo(length * 1.02, -width * 0.1, length * 0.98, 0);
-  ctx.quadraticCurveTo(length * 1.02, width * 0.1, length * 0.88, width * 0.42);
-  ctx.bezierCurveTo(length * 0.55, width * 0.95, length * 0.18, width * 0.55, 0, 0);
+  ctx.moveTo(0, 3);
+  ctx.quadraticCurveTo(-width * 1.45, -length * .24, -width, -length * .68);
+  ctx.quadraticCurveTo(-width * .72, -length * .92, 0, -length);
+  ctx.quadraticCurveTo(width * .72, -length * .92, width, -length * .68);
+  ctx.quadraticCurveTo(width * 1.45, -length * .24, 0, 3);
   ctx.closePath();
+  const blade = new Path2D();
+  blade.moveTo(0, 3); blade.quadraticCurveTo(-width * 1.45, -length * .24, -width, -length * .68);
+  blade.quadraticCurveTo(-width * .72, -length * .92, 0, -length);
+  blade.quadraticCurveTo(width * .72, -length * .92, width, -length * .68);
+  blade.quadraticCurveTo(width * 1.45, -length * .24, 0, 3); blade.closePath();
+  const fill = ctx.createLinearGradient(-width, 0, width, -length);
+  fill.addColorStop(0, backRow ? '#C7B58F' : '#E8D1A5'); fill.addColorStop(.48, cream); fill.addColorStop(1, backRow ? '#B7A47D' : '#D8BE8F');
+  ctx.fillStyle = fill; ctx.fill(blade);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.stroke(blade);
+  ctx.save(); ctx.clip(blade);
+  ctx.fillStyle = band; ctx.fillRect(-width * 2, -length * .78, width * 4, length * .105);
+  ctx.fillStyle = dark; ctx.fillRect(-width * 2, -length * 1.02, width * 4, length * .15);
+  ctx.restore();
+  ctx.strokeStyle = '#FFF0CF'; ctx.lineWidth = 1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, -3); ctx.quadraticCurveTo(-1, -length * .42, 0, -length * .86); ctx.stroke();
 }
 
-function bodyPath(ctx, expand, ducking) {
-  const rear = ducking ? { x: -8, y: -42, rx: 48, ry: 34 } : { x: -8, y: -50, rx: 48, ry: 40 };
-  const breast = ducking ? { x: 20, y: -46, rx: 27, ry: 26 } : { x: 20, y: -54, rx: 27, ry: 31 };
-  ctx.beginPath();
-  ctx.ellipse(rear.x, rear.y, rear.rx + expand, rear.ry + expand, 0, 0, Math.PI * 2);
-  ctx.ellipse(breast.x, breast.y, breast.rx + expand, breast.ry + expand, 0, 0, Math.PI * 2);
-}
-
-function drawTail(ctx, turkey, time, ducking, silhouette, flat = COLORS.charcoal) {
-  const pivotX = ducking ? -22 : -22;
-  const pivotY = ducking ? -48 : -62;
-  const length = 56;
-  const width = 20;
-  const airborne = !turkey.onGround;
-  const spread = (turkey.dashTime > 0 ? 1.04 : 1) + Math.min(0.04, Math.abs(turkey.vy) / 20000);
-  const startAngle = -2.45;
-  const endAngle = -0.75;
-  const step = ((endAngle - startAngle) / 6) * spread;
-  if (!silhouette) {
-    const shadow = ctx.createRadialGradient(pivotX, pivotY + 4, 2, pivotX, pivotY + 4, 34);
-    shadow.addColorStop(0, 'rgba(58, 35, 51, 0.28)');
-    shadow.addColorStop(1, 'rgba(58, 35, 51, 0)');
-    ctx.fillStyle = shadow;
-    ctx.beginPath();
-    ctx.ellipse(pivotX, pivotY + 4, 34, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let index = 0; index < 7; index += 1) {
-    const wobble = Math.sin(time * 5.4 + index * 0.82) * 0.022 + Math.sin(time * 2.1 + index) * 0.012;
-    const landingWobble = airborne ? 0 : Math.sin(turkey.animTime * 9 + index * 0.5) * 0.01;
-    const angle = startAngle + index * step + wobble + landingWobble;
-    ctx.save();
-    ctx.translate(pivotX, pivotY);
-    ctx.rotate(angle);
-    featherPath(ctx, length, width);
-    if (silhouette) {
-      ctx.fillStyle = flat;
-      ctx.fill();
-    } else {
-      const gradient = ctx.createLinearGradient(0, 0, length, 0);
-      gradient.addColorStop(0, '#a9501e');
-      gradient.addColorStop(0.5, '#c8552b');
-      gradient.addColorStop(0.82, '#e8a13a');
-      gradient.addColorStop(1, '#f0cc7d');
-      ctx.fillStyle = gradient;
-      ctx.fill();
-      ctx.save();
-      featherPath(ctx, length, width);
-      ctx.clip();
-      ctx.fillStyle = '#5e1d17';
-      ctx.fillRect(length * 0.88, -width * 1.2, length * 0.14, width * 2.4);
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(247, 236, 208, 0.52)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(3, 0);
-      ctx.quadraticCurveTo(length * 0.45, -1.2, length * 0.9, 0);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(58, 36, 28, 0.4)';
-      ctx.lineWidth = 0.8;
-      featherPath(ctx, length, width);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-}
-
-function drawLimbSegment(ctx, x1, y1, x2, y2, w1, w2, colour, outline) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy) || 1;
-  const nx = -dy / length;
-  const ny = dx / length;
-  const gradient = ctx.createLinearGradient(x1 + nx * w1 * 0.5, y1 + ny * w1 * 0.5, x1 - nx * w1 * 0.5, y1 - ny * w1 * 0.5);
-  gradient.addColorStop(0, colour.lit);
-  gradient.addColorStop(0.5, colour.base);
-  gradient.addColorStop(1, colour.shadow);
-  ctx.beginPath();
-  ctx.moveTo(x1 + nx * w1 * 0.5, y1 + ny * w1 * 0.5);
-  ctx.quadraticCurveTo((x1 + x2) * 0.5 + nx * w2 * 0.62, (y1 + y2) * 0.5 + ny * w2 * 0.62, x2 + nx * w2 * 0.5, y2 + ny * w2 * 0.5);
-  ctx.lineTo(x2 - nx * w2 * 0.5, y2 - ny * w2 * 0.5);
-  ctx.quadraticCurveTo((x1 + x2) * 0.5 - nx * w2 * 0.62, (y1 + y2) * 0.5 - ny * w2 * 0.62, x1 - nx * w1 * 0.5, y1 - ny * w1 * 0.5);
-  ctx.closePath();
-  ctx.fillStyle = gradient;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-}
-
-function drawFoot(ctx, x, y, colour, outline, silhouette, flat, tuck) {
-  if (silhouette) {
-    ctx.fillStyle = flat;
-  }
-  const toes = tuck
-    ? [[x + 5, y + 2], [x + 7, y - 1], [x + 2, y + 4]]
-    : [[x + 9, y], [x + 7, y + 3], [x - 5, y + 1]];
-  for (const toe of toes) {
-    drawLimbSegment(ctx, x, y, toe[0], toe[1], 3.4, 1.4, colour, outline);
-    if (!silhouette) {
-      ctx.strokeStyle = '#5e1d17';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(toe[0], toe[1]);
-      ctx.lineTo(toe[0] + (toe[0] > x ? 2 : -2), toe[1] + 1.2);
-      ctx.stroke();
-    }
-  }
-}
-
-function drawLegs(ctx, turkey, time, ducking, airborne, silhouette, flat = COLORS.charcoal) {
-  const shank = silhouette ? { lit: flat, base: flat, shadow: flat } : { lit: '#f0a24a', base: '#d9782f', shadow: '#a9501e' };
-  const thigh = silhouette ? { lit: flat, base: flat, shadow: flat } : { lit: '#f7ecd0', base: '#e8a13a', shadow: '#c8772a' };
-  const outline = silhouette ? flat : 'rgba(58, 36, 28, 0.58)';
-  const phase = turkey.legPhase;
-  const hips = ducking ? [[-9, -16], [9, -16]] : [[-9, -18], [9, -18]];
-  for (let index = 0; index < 2; index += 1) {
-    const sign = index === 0 ? 1 : -1;
-    let kneeX;
-    let kneeY;
-    let ankleX;
-    let ankleY;
-    if (airborne) {
-      kneeX = hips[index][0] + sign * 6;
-      kneeY = hips[index][1] + 6;
-      ankleX = hips[index][0] + sign * 10;
-      ankleY = -2;
-    } else if (turkey.stumbleTime > 0 || ducking) {
-      kneeX = hips[index][0] + sign * 8;
-      kneeY = hips[index][1] + 5;
-      ankleX = hips[index][0] + sign * 14;
-      ankleY = 0;
-    } else {
-      const swing = Math.sin(phase + index * Math.PI) * sign;
-      kneeX = hips[index][0] + swing * 7;
-      kneeY = hips[index][1] + 6;
-      ankleX = hips[index][0] + swing * 16;
-      ankleY = 0;
-    }
-    drawLimbSegment(ctx, hips[index][0], hips[index][1], kneeX, kneeY, 10, 6, thigh, outline);
-    drawLimbSegment(ctx, kneeX, kneeY, ankleX, ankleY, 5, 4.5, shank, outline);
-    if (!silhouette) {
-      ctx.fillStyle = '#c46a25';
-      ctx.beginPath();
-      ctx.arc(kneeX, kneeY, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(58, 36, 28, 0.5)';
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-    }
-    drawFoot(ctx, ankleX, ankleY, shank, outline, silhouette, flat, airborne);
-  }
-}
-
-function drawWing(ctx, ducking, silhouette, flat) {
-  if (silhouette) return;
-  const drop = ducking ? 8 : 0;
-  const shoulderX = 19;
-  const shoulderY = -68 + drop;
-  ctx.save();
-
-  const shadow = ctx.createRadialGradient(-8, -34 + drop, 3, -8, -34 + drop, 46);
-  shadow.addColorStop(0, 'rgba(58, 35, 51, 0.26)');
-  shadow.addColorStop(0.6, 'rgba(58, 35, 51, 0.12)');
-  shadow.addColorStop(1, 'rgba(58, 35, 51, 0)');
-  ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.ellipse(-8, -34 + drop, 46, 16, -0.08, 0, Math.PI * 2);
-  ctx.fill();
-
-  const wing = ctx.createLinearGradient(shoulderX, shoulderY, -46, -34 + drop);
-  wing.addColorStop(0, '#fff3d4');
-  wing.addColorStop(0.22, '#f7ecd0');
-  wing.addColorStop(0.52, '#f0cc7d');
-  wing.addColorStop(0.78, '#e8a13a');
-  wing.addColorStop(1, '#b5651d');
-  ctx.fillStyle = wing;
-  ctx.strokeStyle = 'rgba(58, 36, 28, 0.6)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(shoulderX, shoulderY);
-  ctx.bezierCurveTo(8, shoulderY - 6, -18, -62 + drop, -34, -54 + drop);
-  ctx.quadraticCurveTo(-40, -50 + drop, -38, -44 + drop);
-  ctx.bezierCurveTo(-28, -38 + drop, -8, -38 + drop, 8, -44 + drop);
-  ctx.quadraticCurveTo(16, -50 + drop, shoulderX, shoulderY);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  const tips = [
-    { rootX: -18, rootY: -58 + drop, tipX: -54, tipY: -52 + drop, w: 7 },
-    { rootX: -16, rootY: -49 + drop, tipX: -56, tipY: -43 + drop, w: 7.5 },
-    { rootX: -12, rootY: -40 + drop, tipX: -52, tipY: -33 + drop, w: 7 },
+function drawTailFan(ctx, spread, clock) {
+  const feathers = [
+    { count: 5, start: -165, step: 37.5, length: 143, width: 10.5, back: true },
+    { count: 4, start: -150, step: 40, length: 139, width: 11.5, back: false },
   ];
-  for (const tip of tips) {
-    const feather = ctx.createLinearGradient(tip.rootX, tip.rootY, tip.tipX, tip.tipY);
-    feather.addColorStop(0, '#f0cc7d');
-    feather.addColorStop(0.45, '#e8a13a');
-    feather.addColorStop(0.8, '#c8552b');
-    feather.addColorStop(1, '#7a2a1c');
-    ctx.fillStyle = feather;
-    ctx.strokeStyle = 'rgba(58, 36, 28, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(tip.rootX, tip.rootY - tip.w * 0.5);
-    ctx.quadraticCurveTo((tip.rootX + tip.tipX) * 0.5, tip.rootY - tip.w * 0.9, tip.tipX, tip.tipY - 1.5);
-    ctx.quadraticCurveTo(tip.tipX + 1.5, tip.tipY, tip.tipX, tip.tipY + 1.5);
-    ctx.quadraticCurveTo((tip.rootX + tip.tipX) * 0.5, tip.rootY + tip.w * 0.9, tip.rootX, tip.rootY + tip.w * 0.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  ctx.save(); ctx.translate(-47, -93);
+  for (const row of feathers) {
+    for (let i = 0; i < row.count; i++) {
+      const centered = i - (row.count - 1) / 2;
+      const baseAngle = row.start + i * row.step;
+      const angle = -90 + (baseAngle + 90) * spread;
+      const bob = Math.sin(clock * 5 + i * .8) * .9;
+      const shorten = row.back ? .92 : 1;
+      ctx.save(); ctx.translate(row.back ? -5 : 1, row.back ? 4 : 0);
+      ctx.rotate(angle * Math.PI / 180 + bob * Math.PI / 180);
+      if (row.back) ctx.globalAlpha *= .88;
+      drawFeatherBlade(ctx, row.length * shorten, row.width, row.back);
+      ctx.restore();
+    }
   }
-
-  ctx.strokeStyle = 'rgba(255, 246, 226, 0.7)';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(shoulderX - 2, shoulderY + 1);
-  ctx.bezierCurveTo(6, shoulderY - 5, -18, -61 + drop, -32, -53 + drop);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(143, 47, 38, 0.28)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(10, -58 + drop);
-  ctx.quadraticCurveTo(-12, -52 + drop, -30, -45 + drop);
-  ctx.stroke();
   ctx.restore();
 }
 
-function drawNeck(ctx, ducking, silhouette, flat) {
-  const headX = 30;
-  const headY = ducking ? -72 : -96;
-  const bodyY = ducking ? -38 : -46;
-  ctx.beginPath();
-  ctx.moveTo(headX - 9, headY + 3);
-  ctx.bezierCurveTo(headX - 12, headY + 22, 8, bodyY - 24, 7, bodyY - 10);
-  ctx.lineTo(27, bodyY - 7);
-  ctx.bezierCurveTo(28, bodyY - 28, headX + 12, headY + 20, headX + 11, headY + 4);
-  ctx.closePath();
-  if (!silhouette) {
-    ctx.strokeStyle = '#3a2333';
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
+function drawLeg(ctx, x, stride, far, tucked = false) {
+  const phase = far ? -stride : stride;
+  const hipX = x, hipY = -51;
+  const kneeX = x + phase * (tucked ? 11 : 14) + (far ? -2 : 2);
+  const kneeY = tucked ? -32 : -25 + Math.abs(phase) * 2;
+  const ankleX = x - phase * (tucked ? 7 : 12) + (far ? -1 : 1);
+  const ankleY = tucked ? -22 : -3;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = far ? '#9C6435' : '#6B3A22'; ctx.lineWidth = 11;
+  ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.stroke();
+  ctx.strokeStyle = far ? '#C58642' : '#D89B4E'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.stroke();
+  ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(kneeX, kneeY); ctx.lineTo(ankleX, ankleY); ctx.stroke();
+  ctx.strokeStyle = far ? '#C58642' : '#D89B4E'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(kneeX, kneeY); ctx.lineTo(ankleX, ankleY); ctx.stroke();
+  ctx.fillStyle = '#D89B4E'; ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(kneeX, kneeY, 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ankleX, ankleY, 3.2, 0, Math.PI * 2); ctx.fill();
+  const footY = ankleY + (tucked ? 2 : 2);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 5.8;
+  ctx.beginPath(); ctx.moveTo(ankleX, footY); ctx.lineTo(ankleX + 22, footY + 2); ctx.stroke();
+  ctx.strokeStyle = '#D89B4E'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(ankleX, footY); ctx.lineTo(ankleX + 22, footY + 2); ctx.stroke();
+  for (const [toeX, toeY] of [[20, 0], [16, 3], [12, 5]]) {
+    ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 4.4;
+    ctx.beginPath(); ctx.moveTo(ankleX + 5, footY); ctx.lineTo(ankleX + toeX, footY + toeY); ctx.stroke();
+    ctx.strokeStyle = '#D89B4E'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(ankleX + 5, footY); ctx.lineTo(ankleX + toeX, footY + toeY); ctx.stroke();
   }
-  if (silhouette) {
-    ctx.fillStyle = flat;
-  } else {
-    const neck = ctx.createLinearGradient(headX - 12, headY, headX + 12, bodyY);
-    neck.addColorStop(0, '#fff3d4');
-    neck.addColorStop(0.55, '#f7ecd0');
-    neck.addColorStop(1, '#e8a13a');
-    ctx.fillStyle = neck;
-  }
-  ctx.fill();
+  ctx.restore();
 }
 
-function drawHead(ctx, ducking, time, silhouette, flat, calling) {
-  const headX = 30;
-  const headY = ducking ? -72 : -96;
-  const head = ctx.createLinearGradient(headX - 14, headY - 14, headX + 12, headY + 16);
-  if (silhouette) {
-    head.addColorStop(0, flat);
-    head.addColorStop(1, flat);
-  } else {
-    head.addColorStop(0, '#fff3d4');
-    head.addColorStop(0.6, '#f7ecd0');
-    head.addColorStop(1, '#e8a13a');
-  }
-  if (!silhouette) {
-    ctx.fillStyle = '#3a2333';
-    ctx.beginPath();
-    ctx.arc(headX, headY, 15.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = head;
-  ctx.beginPath();
-  ctx.arc(headX, headY, 14, 0, Math.PI * 2);
-  ctx.fill();
+function drawBody(ctx) {
+  ctx.save(); ctx.translate(-8, -96); ctx.rotate(.12);
+  ctx.beginPath(); ctx.ellipse(0, 0, 75, 60, 0, 0, Math.PI * 2);
+  const body = ctx.createLinearGradient(0, -60, 0, 60);
+  body.addColorStop(0, BODY_LIGHT); body.addColorStop(1, BODY_DARK);
+  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.save(); ctx.clip();
+  const glow = ctx.createRadialGradient(-32, -39, 1, -25, -31, 56);
+  glow.addColorStop(0, 'rgba(255,231,180,.64)'); glow.addColorStop(.48, 'rgba(229,176,112,.32)'); glow.addColorStop(1, 'rgba(229,176,112,0)');
+  ctx.fillStyle = glow; ctx.fillRect(-78, -64, 90, 83);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,226,176,.32)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(-3, -1, 69, 54, 0, 3.55, 4.85); ctx.stroke();
+  ctx.restore();
+}
 
-  const beakX = headX + 12;
-  const beakGradient = ctx.createLinearGradient(beakX, headY - 6, beakX + 16, headY + 8);
-  beakGradient.addColorStop(0, silhouette ? flat : '#f0a24a');
-  beakGradient.addColorStop(0.6, silhouette ? flat : '#e08a2c');
-  beakGradient.addColorStop(1, silhouette ? flat : '#a9501e');
-  ctx.fillStyle = beakGradient;
-  ctx.strokeStyle = silhouette ? flat : 'rgba(58, 36, 28, 0.55)';
-  ctx.lineWidth = 0.9;
-  if (calling) {
-    ctx.beginPath();
-    ctx.moveTo(beakX, headY - 6);
-    ctx.quadraticCurveTo(beakX + 10, headY - 5, beakX + 16, headY - 1);
-    ctx.quadraticCurveTo(beakX + 8, headY + 1, beakX, headY + 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(beakX, headY + 3);
-    ctx.quadraticCurveTo(beakX + 7, headY + 4, beakX + 12, headY + 7);
-    ctx.quadraticCurveTo(beakX + 6, headY + 9, beakX, headY + 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(beakX, headY - 6);
-    ctx.quadraticCurveTo(beakX + 11, headY - 4, beakX + 16, headY + 1);
-    ctx.quadraticCurveTo(beakX + 9, headY + 4, beakX, headY + 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+function drawWing(ctx, x, y, rotation, flared, far = false) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rotation);
+  ctx.beginPath();
+  ctx.moveTo(-31, -15); ctx.bezierCurveTo(-20, -42, 9, -48, 31, -28);
+  ctx.bezierCurveTo(47, -14, 49, 5, 33, 15); ctx.bezierCurveTo(15, 24, -9, 14, -31, -15); ctx.closePath();
+  const wing = ctx.createLinearGradient(-8, -45, 15, 20);
+  wing.addColorStop(0, far ? '#9F6438' : '#C58748'); wing.addColorStop(1, '#B5763C');
+  ctx.fillStyle = wing; ctx.fill(); ctx.strokeStyle = '#8A4E28'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = '#F3DFB8'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-22, -20); ctx.quadraticCurveTo(-4, -43, 17, -34); ctx.stroke();
+  const tips = flared ? [[25, -16, 43, -37], [31, -8, 55, -22], [32, 1, 56, -3]] : [[19, -8, 38, -22], [23, -1, 44, -11], [24, 7, 44, 1]];
+  for (const [x1, y1, x2, y2] of tips) {
+    ctx.strokeStyle = '#8A4E28'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x1 - 6, y1); ctx.quadraticCurveTo(x2 - 7, y2 + 4, x2, y2); ctx.stroke();
+    ctx.strokeStyle = '#B5763C'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x1 - 6, y1); ctx.quadraticCurveTo(x2 - 7, y2 + 4, x2, y2); ctx.stroke();
+    ctx.strokeStyle = '#E9C998'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1 - 2, y1 - 2); ctx.lineTo(x2 - 1, y2 - 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawNeck(ctx, backTilt = 0) {
+  ctx.save(); ctx.translate(backTilt, 0);
+  ctx.beginPath(); ctx.moveTo(18, -127); ctx.bezierCurveTo(33, -151, 40, -178, 51, -196);
+  ctx.quadraticCurveTo(62, -203, 75, -196); ctx.bezierCurveTo(68, -179, 65, -160, 61, -145);
+  ctx.quadraticCurveTo(46, -132, 18, -127); ctx.closePath();
+  const neck = ctx.createLinearGradient(28, -128, 66, -198);
+  neck.addColorStop(0, BODY_DARK); neck.addColorStop(.48, '#B8753E'); neck.addColorStop(1, BODY_LIGHT);
+  ctx.fillStyle = neck; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.moveTo(49, -183); ctx.quadraticCurveTo(61, -178, 69, -180); ctx.lineTo(67, -172); ctx.quadraticCurveTo(56, -169, 46, -175); ctx.closePath();
+  ctx.fillStyle = '#F3DFB8'; ctx.fill(); ctx.strokeStyle = '#A96E3D'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
+  ctx.restore();
+}
+
+function drawHead(ctx, backward = false) {
+  ctx.save(); if (backward) { ctx.translate(-5, -5); ctx.rotate(-.22); }
+  ctx.beginPath(); ctx.ellipse(62, -211, 23, 23, -.08, 0, Math.PI * 2);
+  const face = ctx.createLinearGradient(48, -235, 77, -190);
+  face.addColorStop(0, '#E2C5A8'); face.addColorStop(.56, '#C9A98F'); face.addColorStop(1, '#A9805F');
+  ctx.fillStyle = face; ctx.fill(); ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(68, -201, 13, 7, .1, 0, Math.PI * 2);
+  const shade = ctx.createLinearGradient(0, -208, 0, -194); shade.addColorStop(0, 'rgba(169,128,95,0)'); shade.addColorStop(1, 'rgba(142,96,67,.72)');
+  ctx.fillStyle = shade; ctx.fill(); ctx.restore();
+  // A bright, readable 9 px eye with a dark iris and a single catchlight.
+  ctx.beginPath(); ctx.ellipse(69, -216, 4.5, 5.2, 0, 0, Math.PI * 2); ctx.fillStyle = '#FFFDF5'; ctx.fill(); ctx.strokeStyle = '#77513C'; ctx.lineWidth = .8; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(70, -216, 2.1, 3.1, -.1, 0, Math.PI * 2); ctx.fillStyle = '#35271F'; ctx.fill();
+  ctx.beginPath(); ctx.arc(70.7, -217.5, .9, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+  ctx.strokeStyle = '#6B3A22'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(63, -224); ctx.quadraticCurveTo(68, -228, 74, -225); ctx.stroke();
+  // Golden hooked beak, with a dark dividing line and a red snood above it.
+  ctx.beginPath(); ctx.moveTo(78, -212); ctx.quadraticCurveTo(92, -215, 105, -208); ctx.quadraticCurveTo(98, -199, 80, -201); ctx.closePath();
+  const beak = ctx.createLinearGradient(81, -214, 99, -198); beak.addColorStop(0, '#FFD078'); beak.addColorStop(.52, '#E8A54B'); beak.addColorStop(1, '#D98732');
+  ctx.fillStyle = beak; ctx.fill(); ctx.strokeStyle = '#754421'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.strokeStyle = '#754421'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(81, -205); ctx.quadraticCurveTo(92, -204, 101, -207); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(80, -217); ctx.bezierCurveTo(84, -226, 91, -220, 88, -215); ctx.quadraticCurveTo(86, -211, 82, -212); ctx.closePath();
+  ctx.fillStyle = '#C2352C'; ctx.fill(); ctx.strokeStyle = '#7E241F'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+}
+
+function drawWattle(ctx) {
+  ctx.beginPath(); ctx.moveTo(78, -203); ctx.bezierCurveTo(87, -202, 91, -196, 89, -188);
+  ctx.bezierCurveTo(88, -180, 83, -174, 77, -177); ctx.bezierCurveTo(70, -181, 72, -191, 75, -198); ctx.closePath();
+  const red = ctx.createLinearGradient(72, -202, 91, -178); red.addColorStop(0, '#E24A39'); red.addColorStop(.52, '#C2352C'); red.addColorStop(1, '#A92322');
+  ctx.fillStyle = red; ctx.fill(); ctx.strokeStyle = '#73251F'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = '#81221F'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(82, -198); ctx.quadraticCurveTo(78, -190, 80, -181); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,151,109,.68)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(75, -197); ctx.quadraticCurveTo(73, -191, 75, -187); ctx.stroke();
+}
+
+function drawDust(ctx, state, stride) {
+  ctx.save();
+  if (state === 'slide') {
+    ctx.strokeStyle = 'rgba(222,189,135,.66)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-59 - i * 7, -4 - i * 3); ctx.quadraticCurveTo(-77 - i * 7, -8 - i * 4, -94 - i * 9, -5 - i * 4); ctx.stroke(); }
+  } else if (state === 'run' || state === 'dash') {
+    const x = -40 - Math.max(0, -stride) * 7;
+    ctx.fillStyle = 'rgba(221,190,143,.5)';
+    for (const [dx, dy, r] of [[0, -5, 8], [-12, -2, 6], [8, 0, 4]]) { ctx.beginPath(); ctx.arc(x + dx, dy, r, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+function drawRim(ctx) {
+  ctx.save(); ctx.globalAlpha *= .7; ctx.strokeStyle = '#FFD9A0'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.shadowColor = '#FFD9A0'; ctx.shadowBlur = 4;
+  ctx.beginPath(); ctx.moveTo(-69, -127); ctx.quadraticCurveTo(-83, -102, -73, -73); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-51, -96); ctx.quadraticCurveTo(-112, -147, -100, -215); ctx.quadraticCurveTo(-91, -232, -82, -229); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(44, -220); ctx.quadraticCurveTo(49, -237, 62, -237); ctx.quadraticCurveTo(77, -236, 81, -224); ctx.stroke();
+  ctx.restore();
+}
+
+let silhouette = null;
+export function drawTurkey(ctx, turkey, time, options = {}) {
+  const low = turkey.state === 'slide' || turkey.state === 'hidden';
+  const x = options.x ?? turkey.x, y = options.y ?? VIEW.ground + turkey.y, scale = options.scale ?? 1;
+  if (options.silhouette) {
     if (!silhouette) {
-      ctx.strokeStyle = 'rgba(94, 29, 23, 0.55)';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(beakX + 2, headY + 1);
-      ctx.quadraticCurveTo(beakX + 8, headY + 1, beakX + 14, headY + 1);
-      ctx.stroke();
+      silhouette = document.createElement('canvas'); silhouette.width = 450; silhouette.height = 340;
+      const mask = silhouette.getContext('2d');
+      drawTurkey(mask, { ...turkey, grounded: true, y: 0 }, 0, { x: 240, y: 310, ghost: true });
+      mask.globalCompositeOperation = 'source-in'; mask.fillStyle = '#2C3F3F'; mask.fillRect(0, 0, 450, 340);
     }
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.filter = 'drop-shadow(2px -2px 0 #E8D49D)'; ctx.drawImage(silhouette, -240, -310); ctx.restore(); return;
   }
-
-  if (silhouette) return;
-
-  ctx.fillStyle = 'rgba(232, 161, 58, 0.2)';
-  ctx.beginPath();
-  ctx.ellipse(headX - 4, headY - 5, 8.5, 7.5, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  const wattleBob = Math.sin(time * 7.2) * 1.2;
-  const wattle = ctx.createLinearGradient(headX + 2, headY + 6, headX + 12, headY + 24);
-  wattle.addColorStop(0, '#e05a45');
-  wattle.addColorStop(0.55, '#d64532');
-  wattle.addColorStop(1, '#9b2c22');
-  ctx.fillStyle = wattle;
-  ctx.strokeStyle = 'rgba(94, 29, 23, 0.65)';
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(headX + 8, headY + 7 + wattleBob);
-  ctx.bezierCurveTo(headX + 14, headY + 10, headX + 13, headY + 22, headX + 8, headY + 25 + wattleBob);
-  ctx.bezierCurveTo(headX + 3, headY + 22, headX + 3, headY + 11, headX + 8, headY + 7 + wattleBob);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = '#c33a2b';
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(headX + 3, headY - 12);
-  ctx.quadraticCurveTo(headX + 10, headY - 12, headX + 14, headY - 4);
-  ctx.stroke();
-
-  ctx.fillStyle = '#241a1c';
-  ctx.beginPath();
-  ctx.arc(headX + 5, headY - 5, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff6e2';
-  ctx.beginPath();
-  ctx.arc(headX + 6.1, headY - 6.1, 1.05, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(58, 36, 28, 0.8)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(headX + 1, headY - 10);
-  ctx.lineTo(headX + 9, headY - 8);
-  ctx.stroke();
-}
-
-export function drawTurkey(ctx, turkey, screenX, time, options = {}) {
-  const scale = (options.scale ?? 1) * TURKEY_SCALE;
-  const facing = options.facing ?? 1;
-  const alpha = options.alpha ?? 1;
-  const silhouette = options.silhouette ?? false;
-  const flat = options.silhouetteColour ?? COLORS.charcoal;
-  const calling = options.calling ?? false;
-  const stumbling = turkey.stumbleTime > 0;
-  const ducking = turkey.duckTime > 0 && turkey.onGround && !stumbling;
-  const dashing = turkey.dashTime > 0;
-  const airborne = !turkey.onGround;
-  const bob = airborne ? 0 : Math.sin(turkey.legPhase * 2) * 1.1;
-
+  if (!options.silhouette) drawContactShadow(ctx, x, VIEW.ground, low ? 112 : 104, turkey.y);
+  ctx.save(); ctx.fillStyle = 'rgba(49,31,22,.44)'; ctx.beginPath(); ctx.ellipse(x + 1, VIEW.ground + 2, 28, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  if (turkey.state === 'dash' && !options.ghost) {
+    for (let i = 3; i > 0; i--) { ctx.save(); ctx.globalAlpha = .12 + (3 - i) * .06; drawTurkey(ctx, turkey, time - i * .08, { ...options, x: x - i * 42, ghost: true }); ctx.restore(); }
+  }
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  const slide = turkey.state === 'slide', hidden = turkey.state === 'hidden' || turkey.hidden;
+  const jump = turkey.state === 'jump', flap = turkey.state === 'flap';
+  const stumble = turkey.state === 'stumble';
+  const stride = turkey.grounded ? Math.sin(time * 19) : .62;
+  if (stumble) ctx.rotate(Math.sin(time * 36) * .15);
+  if (slide || hidden) { ctx.translate(4, -4); ctx.scale(1.07, .55); ctx.rotate(-.08); }
+  else if (turkey.state === 'dash') { ctx.scale(1.13, .91); ctx.rotate(.08); }
+  else if (turkey.grounded) { ctx.rotate(.17); ctx.translate(0, Math.sin(time * 19) * 2.5); }
+  else if (jump) ctx.rotate(.035);
+  // Contact shadow is part one; a compact 6 px oval remains on the ground in every pose.
+  drawDust(ctx, slide ? 'slide' : turkey.state, stride);
   ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.translate(screenX, turkey.y + (options.yOffset ?? 0));
-  ctx.scale(facing * scale, scale);
-  if (stumbling) ctx.rotate(Math.sin(time * 26) * 0.26);
-  else ctx.rotate(dashing ? 0.14 : 0.035);
-  ctx.translate(0, bob);
-
-  drawTail(ctx, turkey, time, ducking, silhouette, flat);
-  drawNeck(ctx, ducking, silhouette, flat);
-  bodyPath(ctx, silhouette ? 0 : 1.8, ducking);
-  if (!silhouette) {
-    ctx.fillStyle = '#3a2333';
-    ctx.fill();
-  }
-  const body = ctx.createLinearGradient(-52, ducking ? -70 : -88, 42, ducking ? -4 : -4);
-  if (silhouette) {
-    body.addColorStop(0, flat);
-    body.addColorStop(1, flat);
-  } else {
-    body.addColorStop(0, '#fff3d4');
-    body.addColorStop(0.3, '#f7ecd0');
-    body.addColorStop(0.62, '#f0cc7d');
-    body.addColorStop(0.86, '#d68a2e');
-    body.addColorStop(1, '#b5651d');
-  }
-  bodyPath(ctx, 0, ducking);
-  ctx.fillStyle = body;
-  ctx.fill();
-
-  if (!silhouette) {
-    ctx.save();
-    bodyPath(ctx, 0, ducking);
-    ctx.clip();
-    const bounce = ctx.createRadialGradient(-2, ducking ? -2 : -4, 4, -2, ducking ? -2 : -4, 78);
-    bounce.addColorStop(0, 'rgba(255, 196, 130, 0.36)');
-    bounce.addColorStop(0.55, 'rgba(255, 196, 130, 0.12)');
-    bounce.addColorStop(1, 'rgba(255, 196, 130, 0)');
-    ctx.fillStyle = bounce;
-    ctx.fillRect(-80, -90, 160, 100);
-    ctx.strokeStyle = 'rgba(143, 47, 38, 0.2)';
-    ctx.lineWidth = 1.1;
-    ctx.lineCap = 'round';
-    for (let row = 0; row < 3; row += 1) {
-      for (let scallop = 0; scallop < 5; scallop += 1) {
-        const x = -48 + scallop * 9 + row * 2;
-        const y = (ducking ? -24 : -32) + row * 8;
-        ctx.beginPath();
-        ctx.arc(x, y, 5.5, 0.12 * Math.PI, 0.88 * Math.PI);
-        ctx.stroke();
-      }
+  if (jump) ctx.rotate(.26); else if (hidden) ctx.rotate(-.48); else if (stumble) ctx.rotate(-.12);
+  drawTailFan(ctx, flap ? 1.08 : slide ? .48 : hidden ? .66 : 1, time);
+  ctx.restore();
+  const tucked = jump || slide || hidden;
+  drawLeg(ctx, -25, stride, true, tucked);
+  drawBody(ctx);
+  const wingFlared = flap || stumble;
+  drawWing(ctx, -9, -111, flap ? -.55 : stumble ? -.86 : .14, wingFlared, true);
+  drawLeg(ctx, 16, stride, false, tucked);
+  drawWing(ctx, -29, -108, flap ? -.57 : stumble ? .92 : -.03, wingFlared, false);
+  drawNeck(ctx, stumble ? -9 : 0);
+  drawHead(ctx, stumble);
+  drawWattle(ctx);
+  if (stumble) {
+    ctx.save(); ctx.strokeStyle = '#F3DFB8'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (const [x1, y1, x2, y2] of [[-117, -183, -145, -198], [-137, -154, -158, -161], [-102, -216, -121, -238], [-91, -179, -106, -162]]) {
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
-    const tailRoot = ctx.createRadialGradient(-24, ducking ? -44 : -56, 2, -24, ducking ? -44 : -56, 28);
-    tailRoot.addColorStop(0, 'rgba(58, 35, 51, 0.18)');
-    tailRoot.addColorStop(1, 'rgba(58, 35, 51, 0)');
-    ctx.fillStyle = tailRoot;
-    ctx.beginPath();
-    ctx.ellipse(-24, ducking ? -44 : -56, 28, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    ctx.restore(); drawText(ctx, '!', 110, -196, 24, '#F3C56D', { serif: true });
   }
-
-  drawLegs(ctx, turkey, time, ducking, airborne, silhouette, flat);
-  drawWing(ctx, ducking, silhouette, flat);
-  drawHead(ctx, ducking, time, silhouette, flat, calling);
-
-  if (!silhouette) {
-    const rear = ducking ? { x: -8, y: -42, rx: 48, ry: 34 } : { x: -8, y: -50, rx: 48, ry: 40 };
-    const breast = ducking ? { x: 20, y: -46, rx: 27, ry: 26 } : { x: 20, y: -54, rx: 27, ry: 31 };
-    const leftArc = [Math.PI * 0.58, Math.PI * 1.42];
-    const rightArc = [-Math.PI * 0.42, Math.PI * 0.42];
-    const warmRear = facing === 1;
-    ctx.strokeStyle = 'rgba(255, 205, 140, 0.72)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    const warm = warmRear ? rear : breast;
-    const warmArc = warmRear ? leftArc : rightArc;
-    ctx.ellipse(warm.x, warm.y, warm.rx, warm.ry, 0, warmArc[0], warmArc[1]);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(143, 170, 200, 0.38)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    const cool = warmRear ? breast : rear;
-    const coolArc = warmRear ? rightArc : leftArc;
-    ctx.ellipse(cool.x, cool.y, cool.rx, cool.ry, 0, coolArc[0], coolArc[1]);
-    ctx.stroke();
+  drawRim(ctx);
+  ctx.restore();
+  if (hidden) {
+    drawGlow(ctx, x + 35, y - 108, 32, '225,191,116', .16);
+    drawText(ctx, 'HIDDEN', x + 36, y - 125, 13, '#F3DFB8', { align: 'center', spacing: 1 });
   }
-
-  if (stumbling) {
-    ctx.fillStyle = COLORS.gold;
-    for (let index = 0; index < 3; index += 1) {
-      const angle = time * 7 + index * 2.1;
-      const starX = 30 + Math.cos(angle) * 26;
-      const starY = (ducking ? -72 : -96) - 24 + Math.sin(angle) * 9;
-      ctx.beginPath();
-      ctx.arc(starX, starY, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.restore();
-}
-
-export function drawTurkeyShadow(ctx, turkey, screenX) {
-  const height = Math.max(0, FIELD.groundY - turkey.y);
-  const squash = Math.max(0.35, 1 - height / 460);
-  const radiusX = 50 * TURKEY_SCALE * squash;
-  const radiusY = 9 * TURKEY_SCALE * squash;
-  ctx.save();
-  ctx.globalAlpha = 0.22 * squash;
-  const gradient = ctx.createRadialGradient(screenX, FIELD.groundY + 4, 2, screenX, FIELD.groundY + 4, radiusX);
-  gradient.addColorStop(0, 'rgba(58, 35, 51, 0.86)');
-  gradient.addColorStop(0.62, 'rgba(48, 28, 42, 0.46)');
-  gradient.addColorStop(1, 'rgba(36, 26, 28, 0)');
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  ctx.ellipse(screenX, FIELD.groundY + 4, radiusX, radiusY, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-export function drawGobbleCallout(ctx, turkey, screenX, time, remaining) {
-  const life = Math.max(0, Math.min(1, remaining / 0.6));
-  const pop = 1 + Math.sin(Math.min(1, (1 - life) * 4) * Math.PI) * 0.18;
-  const y = turkey.y - turkey.height - 50;
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, life * 2.2);
-  ctx.translate(screenX - 6, y);
-  ctx.scale(pop, pop);
-  ctx.font = `900 24px ${FONT.display}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(36, 26, 28, 0.9)';
-  ctx.strokeText('GOBBLE!', 0, 0);
-  ctx.fillStyle = COLORS.gold;
-  ctx.fillText('GOBBLE!', 0, 0);
-  ctx.restore();
 }

@@ -1,56 +1,10 @@
-:root {
-  color-scheme: dark;
-  --plum: #2a1b2e;
-  --charcoal: #241a1c;
-  --amber: #e8a13a;
-  --cream: #f7ecd0;
-}
-
+/* A fixed 16:9 theatre, centred and letterboxed without changing canvas resolution. */
+:root { color-scheme: dark; background: #211924; font-family: 'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif; }
 * { box-sizing: border-box; }
-
-html,
-body {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 18%, #4a2c4f 0%, #2a1b2e 52%, #1a101c 100%);
-}
-
-body {
-  display: grid;
-  place-items: center;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-
-#stage {
-  width: min(100vw, calc(100vh * 16 / 9));
-  aspect-ratio: 16 / 9;
-  display: grid;
-  place-items: center;
-}
-
-#game {
-  width: 100%;
-  height: 100%;
-  display: block;
-  border-radius: 18px;
-  background: var(--charcoal);
-  box-shadow:
-    0 30px 80px rgba(10, 6, 12, 0.72),
-    0 0 0 1px rgba(240, 204, 125, 0.16),
-    0 0 60px rgba(200, 85, 43, 0.18);
-  image-rendering: auto;
-  touch-action: none;
-  outline: none;
-}
-
-#status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { display: grid; place-items: center; background: radial-gradient(ellipse at center, #49313a, #1c1822 72%); }
+#stage { width: min(100vw, calc(100dvh * 16 / 9)); height: min(100dvh, calc(100vw * 9 / 16)); position: relative; box-shadow: 0 0 85px #100e17; }
+#game { display: block; width: 100%; height: 100%; outline: none; touch-action: none; cursor: pointer; }
+#game:focus-visible { outline: 2px solid #f6c667; outline-offset: -3px; }
+#status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { #stage { scroll-behavior: auto; } }

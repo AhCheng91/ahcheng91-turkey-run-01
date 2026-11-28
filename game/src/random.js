@@ -1,40 +1,22 @@
-export function createRandom(seed) {
-  let state = (seed | 0) || 0x9e3779b9;
-  return function random() {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    return (state >>> 0) / 4294967296;
+/* Reproducible mulberry32 streams; scenery, courses and effects never share a stream. */
+export function createRandom(seed = 1) {
+  let state = seed >>> 0;
+  return function mulberry32() {
+    state += 0x6D2B79F5;
+    let value = state;
+    value = Math.imul(value ^ value >>> 15, value | 1);
+    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
   };
 }
-
-export function range(random, min, max) {
-  return min + random() * (max - min);
+export const between = (rng, min, max) => min + (max - min) * rng();
+export const choose = (rng, values) => values[Math.floor(rng() * values.length)];
+export function seedFromLocation(search = location.search) {
+  const seed = Number(new URLSearchParams(search).get('seed') ?? 1987);
+  return Number.isFinite(seed) ? seed >>> 0 : 1987;
 }
-
-export function integer(random, min, max) {
-  return Math.floor(min + random() * (max - min + 1));
-}
-
-export function pick(random, list) {
-  return list[Math.min(list.length - 1, Math.floor(random() * list.length))];
-}
-
-export function chance(random, probability) {
-  return random() < probability;
-}
-
-export function hash01(value) {
-  const x = Math.sin(value * 127.1 + 311.7) * 43758.5453123;
-  return x - Math.floor(x);
-}
-
-export function mixSeed(seed, salt) {
-  let value = (seed ^ Math.imul(salt + 1, 0x9e3779b9)) >>> 0;
-  value ^= value >>> 16;
-  value = Math.imul(value, 0x7feb352d) >>> 0;
-  value ^= value >>> 15;
-  value = Math.imul(value, 0x846ca68b) >>> 0;
-  value ^= value >>> 16;
-  return value >>> 0;
+export function noiseAt(index, seed = 1) {
+  let n = Math.imul(index ^ seed, 1597334677);
+  n = Math.imul(n ^ n >>> 16, 2246822507);
+  return ((n ^ n >>> 13) >>> 0) / 4294967296;
 }

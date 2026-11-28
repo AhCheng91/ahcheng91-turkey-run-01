@@ -1,200 +1,45 @@
-export const FIELD = {
-  width: 1280,
-  height: 720,
-  groundY: 650,
-  horizonY: 470,
-};
-
-export const STEP = 1 / 60;
-export const PX_PER_M = 30;
-export const STAGE_LENGTH_M = 400;
-export const STAGE_LENGTH_PX = STAGE_LENGTH_M * PX_PER_M;
-export const TOTAL_DISTANCE_M = STAGE_LENGTH_M * 3;
-export const START_X = 220;
-
-export const LIVES = 3;
-
-export const TURKEY_SCALE = 1.25;
-export const FARMER_SCALE = 1.15;
-
-export const TURKEY = {
-  width: 52,
-  height: 112,
-  duckHeight: 56,
-  gravity: 2600,
-  jumpVelocity: -1060,
-  jumpCutVelocity: -360,
-  coyoteTime: 0.1,
-  jumpBufferTime: 0.12,
-  dashDuration: 0.28,
-  dashGraceDuration: 1.2,
-  dashCooldown: 1.1,
-  dashMultiplier: 2.35,
-  dashBufferTime: 0.12,
-  duckDuration: 0.5,
-  stumbleDuration: 0.7,
-  graceDuration: 1.2,
-  stumbleHop: -330,
-};
-
-export const FARMER = {
-  startDistance: 78,
-  gainPer10m: 0.4,
-  stumbleClose: 12,
-  wishbonePush: 20,
-  warningDistance: 20,
-  gobbleDistance: 12,
-  drawRange: 84,
-};
-
-export const SCORE = {
-  distancePerMetre: 10,
-  corn: 50,
-  cornRowLength: 5,
-  cornRowBonus: 150,
-  escapeBonus: 500,
-};
-
-export const STAGES = [
-  {
-    id: 'farm',
-    name: 'THE FARMYARD',
-    title: 'THE FARMYARD',
-    length: STAGE_LENGTH_M,
-    speed: 312,
-    palette: 'dusk',
-    hazardKinds: ['haybale', 'fence', 'goose', 'pumpkin'],
-  },
-  {
-    id: 'orchard',
-    name: 'THE ORCHARD',
-    title: 'THE ORCHARD',
-    length: STAGE_LENGTH_M,
-    speed: 348,
-    palette: 'orchard',
-    hazardKinds: ['log', 'basket', 'apple'],
-  },
-  {
-    id: 'kitchen',
-    name: 'THE KITCHEN',
-    title: 'THE KITCHEN',
-    length: STAGE_LENGTH_M,
-    speed: 386,
-    palette: 'kitchen',
-    hazardKinds: ['flame', 'knife', 'pot', 'steam'],
-  },
-];
-
-export const COLORS = {
-  plum: '#2a1b2e',
-  violet: '#4a2c4f',
-  burnt: '#c8552b',
-  amber: '#e8a13a',
-  wheat: '#f0cc7d',
-  cream: '#f7ecd0',
-  barn: '#8f2f26',
-  forest: '#3f5b3a',
-  charcoal: '#241a1c',
-  white: '#fff6e2',
-  ember: '#ff8a3d',
-  gold: '#ffcf5c',
-  red: '#d64532',
-  steel: '#c7ccd4',
-  wood: '#7a4a2c',
-};
-
-export const STAGE_PALETTES = {
-  dusk: {
-    skyTop: COLORS.plum,
-    skyMid: COLORS.violet,
-    skyLow: '#7b3a3a',
-    skyGlow: 'rgba(232, 161, 58, 0.30)',
-    sun: COLORS.amber,
-    sunCore: COLORS.wheat,
-    hillFar: '#3b2a40',
-    hillNear: '#2e2333',
-    hillEdge: '#241a2a',
-    mid: '#2a1e2d',
-    midLight: '#3a2a3d',
-    fence: '#6b4630',
-    fenceLight: '#8a5c3c',
-    groundTop: COLORS.wheat,
-    groundMid: COLORS.amber,
-    soil: '#3a241c',
-    soilDark: '#291710',
-    grass: '#3a2b24',
-    leaf: COLORS.burnt,
-    accent: COLORS.burnt,
-    haze: 'rgba(232, 161, 58, 0.10)',
-  },
-  orchard: {
-    skyTop: '#2b1d2e',
-    skyMid: '#4a2c4f',
-    skyLow: '#6e4038',
-    skyGlow: 'rgba(240, 204, 125, 0.24)',
-    sun: COLORS.amber,
-    sunCore: COLORS.cream,
-    hillFar: '#333a2f',
-    hillNear: '#2a2f26',
-    hillEdge: '#20251d',
-    mid: '#24301f',
-    midLight: '#334027',
-    fence: '#6b4630',
-    fenceLight: '#8a5c3c',
-    groundTop: '#d9b96a',
-    groundMid: COLORS.amber,
-    soil: '#33251c',
-    soilDark: '#241812',
-    grass: '#2f2a1e',
-    leaf: '#c8742f',
-    accent: COLORS.forest,
-    haze: 'rgba(240, 204, 125, 0.08)',
-  },
-  kitchen: {
-    skyTop: '#2a1712',
-    skyMid: '#5b2f1d',
-    skyLow: '#a34526',
-    skyGlow: 'rgba(255, 138, 61, 0.34)',
-    sun: '#ff9d4d',
-    sunCore: '#ffd27a',
-    hillFar: '#3d241c',
-    hillNear: '#2c1a15',
-    hillEdge: '#211310',
-    mid: '#4a2a1f',
-    midLight: '#6b3a26',
-    fence: '#7a4a2c',
-    fenceLight: '#9a6438',
-    groundTop: '#b5653a',
-    groundMid: '#8f2f26',
-    soil: '#2a1712',
-    soilDark: '#1d0f0c',
-    grass: '#3a211a',
-    leaf: '#ff8a3d',
-    accent: COLORS.ember,
-    haze: 'rgba(255, 138, 61, 0.10)',
-  },
-};
-
-export const FONT = {
-  display: 'Georgia, "Times New Roman", serif',
-  ui: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-  mono: '"Courier New", monospace',
-};
-
-export const HUD = {
-  margin: 28,
-  barWidth: 400,
-  barHeight: 9,
-  bannerTime: 1.6,
-};
-
-export const BEST_KEY = 'fowl-play.best';
-
-export function stageStartPx(index) {
-  return index * STAGE_LENGTH_PX;
-}
-
-export function stageForDistance(metres) {
-  const index = Math.max(0, Math.min(STAGES.length - 1, Math.floor(metres / STAGE_LENGTH_M)));
-  return { index, stage: STAGES[index] };
-}
+/* All Fowl Play tuning: a fair three-act course, controls, hazards, and autumn inks. */
+export const VIEW = Object.freeze({ width: 1280, height: 720, ground: 596, heroX: 548, horizon: 470 });
+export const PALETTE = Object.freeze({
+  pumpkin: '#E8792B', maple: '#C2410C', butter: '#F6C667', cream: '#F7EAD3',
+  barn: '#8C2F1E', plum: '#3B2438', navy: '#1B2350', glow: '#FFB24A', moon: '#7FA6C9',
+  ink: '#301E29', copper: '#B96036', wheat: '#C89751', sage: '#718066', denim: '#466C81',
+  dusk: Object.freeze({ sky: ['#2E1B33', '#6E3A3A', '#B85C3C', '#F0A45C'], cloud: '#8A4A44', sun: '#FFE9B0', halo: '255,196,106', hills: ['#5A3438', '#7A4433', '#9A5A36'], path: '#C2813F', rut: '#9A5C2C', grass: '#8A6A34', foreground: '#6B4620', shadow: '58,30,20', rim: '#FFD9A0' }),
+  night: Object.freeze({ sky: ['#101A38', '#20304F'], moon: '#F2EBCF', tree: '#0B1424', leaves: '#101C2C', ground: ['#304153', '#131F32'], shadow: '9,19,48', bulb: '#FFC46A' }),
+  hearth: Object.freeze({ wall: '#3A211F', ceiling: '#241413', brick: '#492824', floor: ['#8B5038', '#422622'], window: '#2E4A6B', fire: ['#FFB24A', '#FF7A2A'], counter: '#2A1614' }),
+});
+export const FONT = Object.freeze({ display: "Georgia, 'Times New Roman', serif", hud: "'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif" });
+export const RUN = Object.freeze({
+  length: 2100, stageLength: 700, pixelsPerMetre: 25, startSpeed: 340, endSpeed: 560,
+  fixedStep: 1 / 60, maxFrame: 0.1, startingFeathers: 3, maxFeathers: 4,
+  startingAmmo: 3, maxAmmo: 5, initialGap: 12, maximumGap: 22,
+  gapDrain: 0.19, hitGapLoss: 3.7, dashGap: 1.9, hiddenGapRate: 1.5,
+  decoyDuration: 3, decoyGapRate: 1.15, cornScore: 25, nearScore: 50,
+  nearDistance: 26, comboDuration: 4, maxCombo: 5, stagePlaqueDuration: 2.5,
+});
+export const MOTION = Object.freeze({
+  gravity: 1820, jumpVelocity: -710, flapVelocity: -590, holdGravity: 0.63,
+  holdDuration: 0.22, coyoteTime: 0.10, jumpBuffer: 0.14, slideSpeed: 1.1,
+  dashDuration: 0.25, dashCooldown: 1.2, dashSpeed: 1.95,
+  hurtDuration: 1.5, stumbleDuration: 0.65, nearSlowDuration: 0.3, nearSlowScale: 0.45,
+});
+export const STAGES = Object.freeze([
+  { id: 0, name: 'THE FARMYARD', short: 'FARM', mood: 'Golden hour. Bad intentions.', spacing: [650, 800], hazards: ['hay', 'fence', 'goose', 'pumpkin', 'mud'], skies: ['#777B8D', '#F4B569'], ground: ['#D99B53', '#76513C'] },
+  { id: 1, name: 'THE ORCHARD', short: 'ORCHARD', mood: 'Keep low. The apples have eyes.', spacing: [560, 690], hazards: ['branch', 'crate', 'dog', 'pitchfork', 'pumpkin'], skies: ['#1B2350', '#98746E'], ground: ['#9F7354', '#3B3040'] },
+  { id: 2, name: 'THE KITCHEN', short: 'KITCHEN', mood: 'Out of the frying pan. Keep running.', spacing: [520, 630], hazards: ['flame', 'knife', 'pin', 'steam', 'glass'], skies: ['#3B2438', '#9E573E'], ground: ['#B4774B', '#482A2B'] },
+]);
+export const HAZARD = Object.freeze({
+  hay: { w: 112, h: 87, ground: true }, fence: { w: 100, h: 99, ground: true },
+  goose: { w: 78, h: 91, ground: true }, pumpkin: { w: 77, h: 69, ground: true },
+  mud: { w: 148, h: 15, ground: true }, branch: { w: 164, h: 67, y: -160 },
+  crate: { w: 99, h: 94, ground: true }, dog: { w: 119, h: 94, ground: true },
+  pitchfork: { w: 158, h: 27, y: -125 }, flame: { w: 63, h: 133, ground: true },
+  knife: { w: 160, h: 31, y: -119 }, pin: { w: 132, h: 47, ground: true },
+  steam: { w: 68, h: 130, ground: true }, glass: { w: 144, h: 57, y: -119 },
+});
+export const EFFECTS = Object.freeze({ cap: 220, shake: 4, grainAlpha: 0.06, dustInterval: 0.065, pathCache: 3072 });
+export const SHOT_NAMES = Object.freeze(['cover', 'farmyard', 'kitchen', 'escaped', 'caught', 'orchard', 'title']);
+export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const stageAt = distance => Math.min(2, Math.floor(distance / RUN.stageLength));
+export const speedAt = distance => lerp(RUN.startSpeed, RUN.endSpeed, clamp(distance / RUN.length, 0, 1));
