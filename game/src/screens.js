@@ -1,115 +1,260 @@
-/* Live attract title, pause veil, stage plaques, and illustrated freedom/dinner end screens. */
-import { PALETTE as P, STAGES, VIEW } from './config.js';
-import { roundRect, drawText, inkLine, paperPath, oval, drawGlow } from './lighting.js';
-import { drawControlsRow, number, drawFeather } from './hud.js';
-import { drawWoods } from './scenery.js';
-import { createTurkey } from './turkey.js';
-import { drawFarmer } from './farmer.js';
-import { drawPumpkin } from './hazards.js';
-import { drawPosterScene, drawComposedTurkey } from './shots.js';
-function drawTitleFeather(ctx, x, y, flip = 1) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(flip, 1); ctx.rotate(-.45);
-  paperPath(ctx, 'M0 31 C-43-3-23-50 3-61 Q29-58 18-27 Q17 1 0 31Z', '#F4D185', '#AC7644', '#70452E', 1.5, -60, 32);
-  inkLine(ctx, 'M0 39 L3-51 M1-13 L-12-29 M1 3 L13-17', '#FDEDC1', 1.8); ctx.restore();
+// Present title, pause, run statistics, and the escape and caught tableaux.
+function format(value) {
+  return Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)).toLocaleString('en-US');
 }
-export function drawTitleScreen(ctx, game, time, muted) {
-  drawPosterScene(ctx, game, time);
-  ctx.save(); ctx.font = "700 90px Georgia, 'Times New Roman', serif"; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = '#2A1410'; ctx.fillStyle = '#F8EAD0';
-  ctx.shadowColor = '#C98A3B'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 4;
-  ctx.strokeText('FOWL PLAY', 76, 150); ctx.fillText('FOWL PLAY', 76, 150); ctx.restore();
-  drawText(ctx, 'a Thanksgiving jailbreak', 76, 188, 28, '#F8EAD0', { serif: true, italic: true, weight: 400, outline: 1, stroke: '#2A1410', shadow: 0 });
-  inkLine(ctx, 'M76 208 L410 208', '#C98A3B', 2);
-  drawText(ctx, 'STAGE 3 - THE KITCHEN', 76, 234, 19, '#EAC88A', { spacing: 2.2, outline: 1, stroke: '#2A1410' });
-  drawText(ctx, 'One bird. Three stages. No second helping.', 76, 262, 19, '#F8EAD0', { weight: 400, outline: 1, stroke: '#2A1410' });
-  const bottom = ctx.createLinearGradient(0, 625, 0, 720); bottom.addColorStop(0, '#23171300'); bottom.addColorStop(1, '#21171BEF'); ctx.fillStyle = bottom; ctx.fillRect(0, 625, 1280, 95);
-  ctx.save(); const pulse = .5 + Math.sin(time * 3) * .12;
-  ctx.globalAlpha = pulse; ctx.filter = 'blur(5px)'; ctx.strokeStyle = '#EBC16B'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(836, 599, 247, 33, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-  drawText(ctx, 'PRESS SPACE TO RUN', 836, 612, 36, '#F6C667', { serif: true, align: 'center', spacing: 1, outline: 3, stroke: '#2A1410' });
-  drawControlsRow(ctx, 666);
-  drawText(ctx, `SOUND ${muted ? 'OFF' : 'ON'} [M]`, 1180, 690, 13, '#E4CEAA', { align: 'center', spacing: .5, outline: 1 });
-}
-export function drawStagePlaque(ctx, stage, life) {
-  if (life <= 0) return;
-  ctx.save(); ctx.globalAlpha = Math.min(1, life * 2);
-  roundRect(ctx, 375, 158, 530, 82, 5, '#3E303BEE', '#2B2734EE', '#BC965D', 2);
-  drawText(ctx, `STAGE ${stage + 1} — ${STAGES[stage].name}`, 640, 194, 26, '#F7DFAC', { serif: true, align: 'center', spacing: 1, outline: 2 });
-  drawText(ctx, STAGES[stage].mood, 640, 221, 14, '#D4BFA0', { align: 'center', weight: 400, outline: 1 }); ctx.restore();
-}
-export function drawPauseScreen(ctx) {
-  ctx.fillStyle = 'rgba(43,29,47,.78)'; ctx.fillRect(0, 0, 1280, 720);
-  drawText(ctx, 'PAUSED', 640, 310, 87, P.cream, { serif: true, align: 'center', spacing: 7, outline: 4 });
-  drawText(ctx, 'P TO RESUME', 640, 375, 23, P.butter, { align: 'center', spacing: 3 });
-  drawControlsRow(ctx, 470);
-}
-function drawParchment(ctx, caught) {
-  ctx.save(); ctx.translate(756, 149);
-  paperPath(ctx, 'M-13 9 L0 2 L37 4 L93-3 L145 2 L212-2 L268 3 L325-1 L401 5 L419 1 L424 40 L419 106 L423 166 L419 233 L425 301 L419 362 L423 426 L416 472 L366 470 L313 474 L253 470 L190 474 L134 468 L79 472 L20 467 L-12 473 L-8 412 L-14 345 L-7 283 L-12 220 L-7 157 L-14 95Z', '#F7E8C7', '#DFC79B', '#6C503C', 3, 0, 474);
-  roundRect(ctx, 5, 17, 398, 435, 2, '#F7E8C700', '#F7E8C700', '#B79563', 1);
-  inkLine(ctx, 'M19 31 L43 31 M19 31 L19 55 M389 31 L365 31 M389 31 L389 55 M19 438 L43 438 M389 438 L365 438', '#AD8653', 2);
-  drawText(ctx, 'FOWL PLAY', 205, 48, 13, '#997644', { serif: true, align: 'center', spacing: 5, outline: 0, shadow: 0 });
-  drawText(ctx, caught ? 'CAUGHT!' : 'ESCAPED!', 205, 120, caught ? 64 : 62, caught ? '#8C3F30' : '#46594A', { serif: true, align: 'center', spacing: 1, outline: 0, shadow: 0 });
-  drawText(ctx, caught ? 'THANKSGIVING DINNER IS SERVED' : 'FREEDOM AT LAST', 205, 151, caught ? 12 : 17, '#8B633D', { align: 'center', spacing: caught ? .8 : 2, outline: 0, shadow: 0 });
-  inkLine(ctx, 'M42 170 L368 170', '#B3996E', 1);
-  ctx.restore();
-}
-function drawEndStats(ctx, game, caught) {
-  const time = `${Math.floor(game.elapsed / 60)}:${String(Math.floor(game.elapsed % 60)).padStart(2, '0')}`;
-  const stats = [['DISTANCE', `${number(game.distance)} m`], ['TIME', time], ['CORN', String(game.corn)], ['BEST COMBO', `×${game.bestCombo}`], ['BEST', number(Math.max(game.best, game.score))]];
-  for (let i = 0; i < stats.length; i++) {
-    drawText(ctx, stats[i][0], 800, 355 + i * 31, 13, '#886947', { spacing: 1.5, outline: 0, shadow: 0 });
-    drawText(ctx, stats[i][1], 1117, 355 + i * 31, 21, '#4F493A', { serif: true, align: 'right', outline: 0, shadow: 0 });
+
+export function createScreens() {
+  const title = document.querySelector('#title-screen');
+  const ending = document.querySelector('#end-card');
+  const runButton = document.querySelector('#run-button');
+  const restartButton = document.querySelector('#end-restart');
+  const soundButton = document.querySelector('#sound-toggle');
+  const pause = document.querySelector('#pause-screen');
+  const titleBest = document.querySelector('#title-best');
+  let startHandler = () => {};
+  let soundHandler = () => {};
+
+  function hideScreens() {
+    title.classList.remove('is-active');
+    ending.classList.remove('is-active');
+    pause.classList.remove('is-active');
   }
-  inkLine(ctx, 'M800 496 L1121 496', '#B3996E', 1);
-  drawText(ctx, `SCORE ${number(game.score)}`, 960, 528, 21, '#8E5D35', { serif: true, align: 'center', spacing: 1, outline: 0, shadow: 0 });
-  roundRect(ctx, 794, 552, 329, 47, 5, caught ? '#955236' : '#586B50', caught ? '#6E382F' : '#384E43', '#9B794C', 1.5);
-  drawText(ctx, caught ? 'TRY AGAIN [SPACE]' : 'RUN AGAIN [SPACE]', 959, 583, 18, '#FFF1CF', { align: 'center', spacing: 1.6, outline: 1 });
+
+  runButton.addEventListener('click', () => startHandler());
+  restartButton.addEventListener('click', () => startHandler());
+  soundButton.addEventListener('click', () => soundHandler());
+
+  return {
+    onStart(handler) { startHandler = handler; },
+    onSound(handler) { soundHandler = handler; },
+    showTitle() {
+      hideScreens();
+      title.classList.add('is-active');
+      if (document.documentElement.dataset.shot === '1-cover') {
+        const logo = title.querySelector('.title-logo');
+        logo.style.background = 'none'; logo.style.webkitTextFillColor = 'currentColor';
+        logo.style.color = '#ffe7be'; logo.style.textShadow = '0 2px 2px rgba(57,25,24,.28)';
+        stageCoverArt(window.__FOWL_GAME__.scene);
+      }
+    },
+    showPlay() {
+      hideScreens();
+    },
+    showEnding(result, stats) {
+      const screen = ending, escaped = result === 'escaped';
+      screen.classList.toggle('is-escaped', escaped); screen.classList.toggle('is-caught', !escaped);
+      screen.querySelector('#end-title').textContent = escaped ? 'ESCAPED!' : 'CAUGHT!';
+      screen.querySelector('.ending-kicker').textContent = escaped ? 'THE LAST FEATHER FLIES FREE' : 'THE FARMER CAUGHT UP';
+      screen.querySelector('.ending-subtitle').textContent = escaped ? 'FREEDOM AT LAST' : 'THANKSGIVING CLAIMS ANOTHER';
+      screen.querySelector('.ending-footer').hidden = !escaped;
+      screen.querySelector('[data-stat="distance"]').textContent = `${format(stats.distance)} m`;
+      screen.querySelector('[data-stat="time"]').textContent = `${Math.floor(stats.time / 60)}:${String(Math.floor(stats.time % 60)).padStart(2, '0')}`;
+      screen.querySelector('[data-stat="corn"]').textContent = format(stats.corn);
+      screen.querySelector('[data-stat="combo"]').textContent = `×${format(stats.bestCombo)}`;
+      screen.querySelector('[data-stat="lives"]').textContent = format(stats.lives);
+      screen.querySelector('[data-stat="score"]').textContent = format(stats.score);
+      screen.querySelector('.new-best').hidden = !stats.newBest;
+      hideScreens();
+      screen.classList.add('is-active');
+    },
+    setBest(value) { titleBest.textContent = value > 0 ? `BEST ${format(value)}` : ''; },
+    setPaused(value) { pause.classList.toggle('is-active', value); },
+    setSound(enabled) {
+      soundButton.textContent = `SOUND ${enabled ? 'ON' : 'OFF'}  [M]`;
+      soundButton.setAttribute('aria-pressed', String(enabled));
+    },
+  };
 }
-export function drawEscapedScreen(ctx, game, time) {
-  drawWoods(ctx);
-  ctx.save(); ctx.globalCompositeOperation = 'screen';
-  for (const [a, b, c, d] of [[338, 243, 94, 604], [398, 239, 397, 606], [441, 255, 700, 578]]) {
-    const ray = ctx.createLinearGradient(a, b, c, d); ray.addColorStop(0, '#FFE9AC04'); ray.addColorStop(.35, '#FFE9AC32'); ray.addColorStop(1, '#FFE9AC00');
-    ctx.fillStyle = ray; ctx.beginPath(); ctx.moveTo(a - 9, b); ctx.lineTo(a + 9, b); ctx.lineTo(c + 55, d); ctx.lineTo(c - 55, d); ctx.closePath(); ctx.fill();
+
+// Art direction for the frozen cover; all changes are scoped to its scene.
+function stageCoverArt(scene) {
+  const dome = scene.getObjectByName('sunset sky dome');
+  dome.material.fragmentShader = dome.material.fragmentShader.replace('gl_FragColor = vec4(sky, 1.0);', `
+    float sunWash = exp(-dot((gl_FragCoord.xy - vec2(340.0, 420.0)) / vec2(510.0, 330.0), (gl_FragCoord.xy - vec2(340.0, 420.0)) / vec2(510.0, 330.0)));
+    float horizonGold = exp(-pow((gl_FragCoord.y - 350.0) / 38.0, 2.0));
+    sky = mix(sky, gold, 0.61 * sunWash + 0.22 * horizonGold);
+    gl_FragColor = vec4(sky, 1.0);
+  `);
+  dome.material.needsUpdate = true;
+  const lights = scene.children.filter((object) => object.isLight);
+  for (const light of lights) {
+    if (light.isHemisphereLight) light.intensity = 0.85;
+    else if (light.isDirectionalLight && !light.castShadow) light.intensity = 0.35;
+    else if (light.isPointLight) light.intensity = 7;
   }
-  ctx.restore();
-  const hero = createTurkey(); hero.state = 'flap'; hero.grounded = true;
-  drawGlow(ctx, 361, 398, 200, '255,221,149', .25);
-  drawComposedTurkey(ctx, hero, 0, { x: 361, y: 410, scale: 1.24, silhouette: true });
-  drawText(ctx, 'THE ONE THAT GOT AWAY.', 355, 637, 22, '#E7D9B2', { serif: true, italic: true, align: 'center', weight: 400, outline: 2 });
-  drawText(ctx, 'A VERY HAPPY UN-THANKSGIVING.', 355, 668, 11, '#B8BFA2', { align: 'center', spacing: 2, outline: 1 });
-  for (let i = 0; i < 3; i++) inkLine(ctx, `M${448 + i * 42} ${247 + i % 2 * 14} q10 -12 20 0 q10 -12 20 0`, '#717B78', 2);
-  drawParchment(ctx, false); drawEndStats(ctx, game, false);
-  ctx.save(); ctx.translate(1148, 180); ctx.rotate(-.08); ctx.scale(.82, .82);
-  oval(ctx, 0, 0, 58, 58, '#EAC77C', '#BB8E48', 0, '#F7DEA0', 3);
-  oval(ctx, 0, 0, 49, 49, '#DAB366', '#C99A4E', 0, '#8F713C', 1.5);
-  drawText(ctx, 'GRADE', 0, -20, 11, '#735B37', { align: 'center', spacing: 2, outline: 0, shadow: 0 });
-  drawText(ctx, game.grade ?? 'S', 0, 29, 59, '#FFF0C7', { serif: true, align: 'center', outline: 2, stroke: '#A07940' }); ctx.restore();
-  drawFeather(ctx, 564, 516, true, 1.3);
+  const bounce = new THREE.PointLight('#ffd49a', 11, 13, 2); bounce.position.set(-2.8, 3, 5); scene.add(bounce);
+  let dressed = false;
+  scene.onBeforeRender = (_renderer, _scene, camera) => {
+    if (document.documentElement.dataset.shot !== '1-cover') return;
+    const sun = scene.getObjectByName('cream sunset sun');
+    const sunPoint = new THREE.Vector3(340 / 640 - 1, 1 - 300 / 360, 0.5).unproject(camera);
+    const direction = sunPoint.sub(camera.position).normalize();
+    const forward = new THREE.Vector3(); camera.getWorldDirection(forward);
+    sun.position.copy(camera.position).addScaledVector(direction, 90 / direction.dot(forward)); sun.scale.setScalar(1.5);
+    sun.parent.children.filter((object) => object.isSprite).forEach((halo, i) => {
+      halo.position.copy(sun.position).addScaledVector(forward, 0.2);
+      halo.material.opacity = [0.18, 0.24, 0.32][i];
+      halo.userData.pixels = [1200, 540, 230][i];
+      halo.scale.setScalar(halo.userData.pixels / 720 * 180 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    });
+    posePosterFarmer(scene, camera, true);
+    const bird = scene.getObjectByName('Pip the turkey');
+    if (!dressed) {
+      const farm = scene.getObjectByName('farmyard and orchard set');
+      const barn = farm.getObjectByName('gable barn'); barn.position.set(-20.5, 0, -43); barn.scale.setScalar(0.8); barn.userData.originZ = -43;
+      barn.children.filter((object) => object.geometry?.parameters.width === 6.2 && object.geometry.parameters.height === 0.17).forEach((edge) => {
+        edge.material = edge.material.clone(); edge.material.emissive.set('#e6a65a'); edge.material.emissiveIntensity = 0.35;
+      });
+      for (const object of farm.children) {
+        if (object.userData.type === 'hay' && object.position.z > -8) {
+          object.position.set(5.8, 0, -11); object.userData.originZ = -11; object.scale.setScalar(1);
+        } else if (object.userData.farmOnly && object.children.length === 10 && object.position.z > -8) {
+          object.position.set(5.3 + (object.id % 3) * 0.7, 0.28, -8.5 - object.id % 3); object.userData.originZ = object.position.z;
+          object.scale.setScalar(0.8);
+        }
+      }
+      const ground = scene.getObjectByName('dirt track and verges');
+      ground.getObjectByName('scattered road pebbles').visible = false;
+      for (const object of ground.children) if (object.geometry?.type === 'ShapeGeometry' && object.position.z > 4) object.visible = false;
+      const grass = ground.getObjectByName('dry grass tufts'), matrix = new THREE.Matrix4(), point = new THREE.Vector3();
+      for (let i = 0; i < grass.count; i++) {
+        grass.getMatrixAt(i, matrix); point.setFromMatrixPosition(matrix);
+        if (point.z > 4) { matrix.scale(new THREE.Vector3(0, 0, 0)); grass.setMatrixAt(i, matrix); }
+      }
+      grass.instanceMatrix.needsUpdate = true;
+      // A low sun leaves a long, feathered shadow to the right of the hero.
+      const shadow = new THREE.Group(); shadow.name = 'turkey long sunset shadow'; scene.add(shadow);
+      const shadowMat = new THREE.MeshBasicMaterial({ color: '#281c1a', transparent: true, opacity: 0.24, depthWrite: false });
+      const bodyShadow = mesh(shadow, new THREE.CircleGeometry(1, 40), shadowMat, [2.5, 0.04, 3.25], [3.1, 0.65, 1]); bodyShadow.rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 9; i++) {
+        const feather = mesh(shadow, new THREE.CircleGeometry(1, 24), shadowMat, [3.1 + Math.sin(i * 0.22) * 0.7, 0.041, 2.8 + i * 0.13], [2.5, 0.09, 1]);
+        feather.rotation.set(-Math.PI / 2, 0, (i - 4) * 0.07);
+      }
+      bird.userData.coverArt = true; dressed = true;
+    }
+    scene.updateMatrixWorld(true);
+  };
 }
-export function drawCaughtScreen(ctx, game, time) {
-  const shade = ctx.createLinearGradient(0, 0, 0, 720); shade.addColorStop(0, 'rgba(37,24,37,.3)'); shade.addColorStop(1, 'rgba(37,24,37,.6)'); ctx.fillStyle = shade; ctx.fillRect(0, 0, 1280, 720);
-  drawFarmer(ctx, { ...game.farmer, state: 'DISTANT' }, time, { x: 635, y: 590, scale: 1.02, lunge: -.2, tipping: true });
-  ctx.save(); ctx.translate(330, 561);
-  oval(ctx, 0, 4, 220, 43, '#DCDCC9', '#889696', -.05, '#42515A', 4); oval(ctx, 0, -3, 201, 32, '#FFF3D2', '#C7C4AB', -.05, '#97A19C', 2);
-  for (let i = 0; i < 15; i++) {
-    const x = -169 + i * 24, y = -11 + Math.sin(i * 2) * 8;
-    for (let j = 0; j < 3; j++) oval(ctx, x + Math.cos(j * 2.1) * 7, y + Math.sin(j * 2.1) * 5, 9, 6, '#93A45B', '#40663E', j, '#47663B', 1);
-  }
-  oval(ctx, 2, -64, 119, 74, '#E9AC53', '#914825', -.1, '#6C3B2D', 3);
-  paperPath(ctx, 'M-89-87 Q-74-132-12-135 Q44-138 86-108 Q38-115 10-102 Q-25-94-46-109 Q-72-109-89-87Z', '#FFD477', '#D9953E', '#D79B49', 1, -138, -86);
-  oval(ctx, -35, -53, 49, 36, '#E9AE60', '#9D5531', -.2, '#8D4D2F', 2);
-  for (const side of [-1, 1]) {
-    ctx.save(); ctx.scale(side, 1);
-    paperPath(ctx, 'M64-56 Q85-96 110-74 Q132-52 104-32 L140-18 L133-4 L95-27 Q65-18 64-56Z', '#E6A35A', '#A36134', '#78432B', 2, -90, 0);
-    paperPath(ctx, 'M127-19 Q137-34 144-20 Q160-24 159-11 Q154-2 139-7 L129-6Z', '#FFF3D1', '#D5C2A0', '#AD9169', 1.5, -35, 0);
-    inkLine(ctx, 'M83-66 Q104-78 111-55', '#FFD489', 3); ctx.restore();
-  }
-  for (let i = 0; i < 4; i++) { const xx = -50 + i * 26; inkLine(ctx, `M${xx} -102 q-2 10 8 17`, '#FFE4A0', 3); }
-  drawPumpkin(ctx, -178, -14, .55);
-  inkLine(ctx, 'M-65-155 Q-85-181-61-207 M-7-152 Q-28-185-4-214 M46-145 Q29-172 49-196', '#E7D5BB77', 4);
-  ctx.restore();
-  drawText(ctx, 'WELL. THIS IS AWKWARD.', 402, 645, 24, '#E8C997', { serif: true, italic: true, align: 'center', weight: 400, outline: 2 });
-  drawParchment(ctx, true); drawEndStats(ctx, game, true);
+
+export function posePosterFarmer(scene, camera, cover) {
+  const farmer = scene.getObjectByName('the farmer'), cleaver = farmer.getObjectByName('farmer cleaver');
+  if (cover) farmer.scale.set(farmer.scale.y * 0.95, farmer.scale.y, farmer.scale.y * 0.95);
+  const arm = cleaver.parent; arm.rotation.set(cover ? -2.9 : -2.6, 0, cover ? -0.4 : -0.55);
+  arm.updateWorldMatrix(true, false);
+  const parentRotation = arm.getWorldQuaternion(new THREE.Quaternion());
+  const bladeRotation = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (cover ? 1 : -1) * Math.PI * 0.75));
+  cleaver.quaternion.copy(parentRotation.invert().multiply(bladeRotation));
+  const handle = new THREE.Vector3(0.04, -0.68, -0.04).applyQuaternion(cleaver.quaternion);
+  cleaver.position.set(0.04, -0.65, -0.04).sub(handle);
 }
+
+// Dedicated ending tableaux keep the farmer completely out of the escape scene.
+export function createEndScenes(scene) {
+  const root = new THREE.Group(); root.visible = false; scene.add(root);
+  const night = new THREE.Group(); root.add(night);
+  const caught = new THREE.Group(); root.add(caught);
+  const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
+  const dark = mat('#241c32');
+  const wood = mat('#493345');
+  const bird = createTurkey(night);
+  const softCanvas = document.createElement('canvas'); softCanvas.width = softCanvas.height = 128;
+  const softPaint = softCanvas.getContext('2d'), softGradient = softPaint.createRadialGradient(64, 64, 0, 64, 64, 64);
+  softGradient.addColorStop(0, 'rgba(255,255,255,1)'); softGradient.addColorStop(0.4, 'rgba(255,255,255,.45)'); softGradient.addColorStop(1, 'rgba(255,255,255,0)');
+  softPaint.fillStyle = softGradient; softPaint.fillRect(0, 0, 128, 128);
+  const softMap = new THREE.CanvasTexture(softCanvas); softMap.colorSpace = THREE.SRGBColorSpace;
+  const moonCanvas = document.createElement('canvas'); moonCanvas.width = moonCanvas.height = 256;
+  const moonPaint = moonCanvas.getContext('2d');
+  const moonGradient = moonPaint.createRadialGradient(96, 84, 0, 128, 128, 170);
+  moonGradient.addColorStop(0, '#fff1d5'); moonGradient.addColorStop(1, '#c8c6bf');
+  moonPaint.fillStyle = moonGradient; moonPaint.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 18; i++) {
+    const x = 128 + Math.sin(i * 7.7) * (30 + i * 4), y = 128 + Math.cos(i * 4.9) * (26 + i * 4);
+    const r = 7 + (i * 11 % 20), crater = moonPaint.createRadialGradient(x, y, 1, x, y, r);
+    crater.addColorStop(0, 'rgba(106,111,127,.12)'); crater.addColorStop(.72, 'rgba(106,111,127,.075)'); crater.addColorStop(1, 'rgba(106,111,127,0)');
+    moonPaint.fillStyle = crater; moonPaint.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const moonMap = new THREE.CanvasTexture(moonCanvas); moonMap.colorSpace = THREE.SRGBColorSpace;
+  const moon = mesh(night, new THREE.CircleGeometry(4.7, 64), new THREE.MeshBasicMaterial({ map: moonMap, toneMapped: false, fog: false }), [13.25, 8.4, -19]);
+  moon.name = 'escape moon';
+  moon.castShadow = false;
+  const halo = glowSprite('#c4d7ff', 0.25); halo.material.map = softMap;
+  halo.position.copy(moon.position); halo.position.z -= 0.6; halo.scale.set(16, 16, 1); night.add(halo);
+  for (const [x, y, z] of [[4.7, 17.4, -32], [15, 20.5, -32], [25.7, 10.5, -28]]) {
+    const star = glowSprite('#e6efff', 0.9); star.material.map = softMap;
+    star.position.set(x, y, z); star.scale.set(0.28, 0.28, 1); night.add(star);
+    mesh(night, new THREE.CircleGeometry(0.027, 12), new THREE.MeshBasicMaterial({ color: '#f4f5ee', fog: false, toneMapped: false }), [x, y, z + 0.02]);
+  }
+  const floor = mesh(night, new THREE.PlaneGeometry(150, 26), mat('#49352e'), [0, -0.05, -2]); floor.rotation.x = -Math.PI / 2;
+  const pathGeometry = new THREE.PlaneGeometry(7, 26, 32, 1), pathVertices = pathGeometry.attributes.position;
+  for (let i = 0; i < pathVertices.count; i++) {
+    const x = pathVertices.getX(i);
+    pathVertices.setZ(i, 0.025 * (1 - (x / 3.5) ** 2) - 0.018 * Math.exp(-((Math.abs(x) - 1.3) ** 2) / 0.05));
+  }
+  pathGeometry.computeVertexNormals();
+  const path = mesh(night, pathGeometry, mat('#ad8059', { map: makeDirtTexture(createRandom(91)) }), [3.65, -0.015, -2]); path.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 18; i++) {
+    const x = 3.65 + Math.sin(i * 7.4) * 2.3, z = Math.cos(i * 4.1) * 3.5;
+    mesh(night, new THREE.DodecahedronGeometry(0.035 + i % 3 * 0.01), mat('#b18c66'), [x, 0.01, z], [1.5, 0.5, 1]);
+  }
+  mesh(night, new THREE.CylinderGeometry(0.98, 1.15, 0.58, 11), wood, [3.65, 0.28, 0]);
+  mesh(night, new THREE.CylinderGeometry(1.03, 1.03, 0.07, 24), mat('#9a776d'), [3.65, 0.6, 0]);
+  for (let i = 0; i < 11; i++) {
+    const bark = mesh(night, new THREE.BoxGeometry(0.035, 0.5, 0.035), dark, [3.65 + Math.sin(i / 11 * Math.PI * 2), 0.3, Math.cos(i / 11 * Math.PI * 2)]);
+    bark.rotation.z = Math.sin(i) * 0.08;
+  }
+  const pine = new THREE.MeshBasicMaterial({ color: '#29283c' });
+  const ridge = new THREE.Group(); ridge.position.y = -2.4; night.add(ridge);
+  for (let i = 0; i < 3; i++) {
+    const hill = mesh(ridge, new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({ color: ['#53566f', '#43495f', '#343e54'][i] }),
+      [-19 + i * 20, -2.4, -55 + i * 9], [30, 3.2 - i * 0.4, 10]); hill.castShadow = false;
+  }
+  for (let i = 0; i < 30; i++) {
+    const height = 3 + Math.sin(i * 7) * 1.4;
+    for (let tier = 0; tier < 3; tier++) mesh(ridge, new THREE.ConeGeometry(height * (0.27 - tier * 0.055), height * .64, 7), pine,
+      [-36 + i * 2.5, height * (0.34 + tier * 0.2), -27 - i % 3 * 3]);
+  }
+  const mist = glowSprite('#b1baca', 0.2); mist.material.blending = THREE.NormalBlending;
+  mist.material.map = softMap;
+  mist.material.depthTest = false;
+  mist.name = 'escape mist'; mist.position.set(3, -2.5, -23); mist.scale.set(64, 2.4, 1); night.add(mist);
+  const rim = new THREE.DirectionalLight('#e0eaff', 0.8); rim.position.set(6, 6, 2); night.add(rim);
+  const sideRim = new THREE.PointLight('#ffca84', 22, 12, 1.4); sideRim.position.set(3.4, 3.5, -2); night.add(sideRim);
+  const fill = new THREE.PointLight('#b9d8ff', 9, 15, 1.4); fill.position.set(6.8, 4, 5.5); night.add(fill);
+  const doorGlow = glowSprite('#ffda99', 0.16); doorGlow.position.set(3.3, 1.2, -3); doorGlow.scale.set(6, 7, 1); night.add(doorGlow);
+  const iron = mat('#332d35', { metalness: 0.65, roughness: 0.4 });
+  mesh(caught, new THREE.BoxGeometry(8, 6, 2), iron, [3.5, 2.4, -4]);
+  const fire = new THREE.MeshBasicMaterial({ color: '#ff893b', toneMapped: false });
+  mesh(caught, new THREE.BoxGeometry(4.9, 3.4, 0.1), fire, [3.5, 2, -2.9]);
+  for (let i = 0; i < 7; i++) {
+    const f = glowSprite(i % 2 ? '#ffdb7b' : '#ff632b', 0.9);
+    f.position.set(1.4 + i * 0.7, 1.2 + (i % 3) * 0.4, -2.7); f.scale.set(2, 4, 1); caught.add(f);
+    mesh(caught, new THREE.BoxGeometry(0.09, 3.7, 0.12), iron, [1.3 + i * 0.73, 2, -2.4]);
+  }
+  const ovenRim = mesh(caught, new THREE.TorusGeometry(1, 0.1, 6, 24), mat('#9a7153'), [3.5, 2.2, -2.5], [2.7, 2.1, 1]); ovenRim.name = 'oven mouth';
+  const cleaver = new THREE.Group(); cleaver.position.set(3, 1.3, 5); cleaver.rotation.z = -0.48; caught.add(cleaver);
+  const steel = mat('#d4d5cc', { metalness: 0.25, roughness: 0.32 });
+  mesh(cleaver, new THREE.BoxGeometry(1.6, 1.05, 0.1), steel, [0, 1, 0]);
+  mesh(cleaver, new THREE.BoxGeometry(1.62, 0.055, 0.11), new THREE.MeshBasicMaterial({ color: '#fff5dc' }), [0, 0.49, 0.02]);
+  mesh(cleaver, new THREE.CylinderGeometry(0.12, 0.1, 1.2, 10), mat('#6f4132'), [-0.54, 0, 0]);
+  const fireLight = new THREE.PointLight('#ffad5d', 50, 20, 1.4); fireLight.position.set(3, 2.5, 0); caught.add(fireLight);
+  return {
+    root,
+    bird,
+    show(result) { root.visible = true; night.visible = result === 'escaped'; caught.visible = result === 'caught'; },
+    hide() { root.visible = false; },
+    update(time) {
+      if (night.visible) {
+        animateTurkey(bird, { mode: 'escaped', titlePose: true, titleScale: 3.15, x: 3.65, jumpY: 0.63 }, time);
+        bird.root.position.z = 0; bird.bodyMotion.position.y = 0;
+        bird.root.rotation.y = 2.85; bird.tail.rotation.y = 0.95;
+        bird.wings[0].rotation.set(0, 0, 1.5); bird.wings[1].rotation.set(0, 0, -1.5);
+      }
+      fireLight.intensity = 48 + Math.sin(time * 14) * 5;
+    },
+  };
+}
+import * as THREE from '../vendor/three.module.min.js';
+import { createTurkey, animateTurkey } from './turkey.js';
+import { mesh, glowSprite } from './hazards.js';
+import { makeDirtTexture } from './ground.js';
+import { createRandom } from './random.js';

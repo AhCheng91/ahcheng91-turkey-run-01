@@ -1,6 +1,6 @@
 [
-  { "name": "1-cover.jpg", "url": "?shot=cover&seed=1" },
-  { "name": "2-farmyard.jpg", "url": "?shot=farmyard&seed=1" },
-  { "name": "3-kitchen.jpg", "url": "?shot=kitchen&seed=1" },
-  { "name": "4-escaped.jpg", "url": "?shot=escaped&seed=1" }
+  { "name": "1-cover.jpg", "query": "?shot=1-cover&seed=1" },
+  { "name": "2-farmyard.jpg", "query": "?shot=2-farmyard&seed=1" },
+  { "name": "3-kitchen.jpg", "query": "?shot=3-kitchen&seed=1" },
+  { "name": "4-escaped.jpg", "query": "?shot=4-escaped&seed=1" }
 ]

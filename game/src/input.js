@@ -1,35 +1,78 @@
-/* Immediate keyboard and touch controls with a short, forgiving jump-press buffer. */
-import { MOTION, VIEW } from './config.js';
-const KEY_ACTION = { Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyS: 'slide', ArrowDown: 'slide', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'decoy', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', Enter: 'jump' };
-export function createInput(canvas, unlockAudio) {
-  const held = new Set(), presses = new Map();
-  const press = action => { if (!held.has(action)) presses.set(action, performance.now()); held.add(action); };
-  window.addEventListener('keydown', event => {
-    const action = KEY_ACTION[event.code];
-    if (!action) return;
-    event.preventDefault(); unlockAudio();
-    if (!event.repeat) press(action);
-  });
-  window.addEventListener('keyup', event => { const action = KEY_ACTION[event.code]; if (action) { event.preventDefault(); held.delete(action); } });
-  window.addEventListener('blur', () => held.clear());
-  const pointers = new Map();
-  canvas.addEventListener('pointerdown', event => {
-    event.preventDefault(); unlockAudio(); canvas.focus(); canvas.setPointerCapture(event.pointerId);
-    const box = canvas.getBoundingClientRect();
-    const x = (event.clientX - box.left) * VIEW.width / box.width;
-    const y = (event.clientY - box.top) * VIEW.height / box.height;
-    let action = y > 620 ? (x < 220 ? 'jump' : x < 425 ? 'slide' : x < 625 ? 'dash' : x < 825 ? 'decoy' : 'jump') : 'jump';
-    if (x > 1140 && y < 80) action = 'mute';
-    pointers.set(event.pointerId, action); press(action);
-  });
-  const release = event => { held.delete(pointers.get(event.pointerId)); pointers.delete(event.pointerId); };
-  canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+const ACTION_KEYS = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  jump: ['Space', 'ArrowUp', 'KeyW'],
+  slide: ['ArrowDown', 'KeyS'],
+  dash: ['ShiftLeft', 'ShiftRight'],
+  decoy: ['KeyE'],
+  mute: ['KeyM'],
+  pause: ['KeyP', 'Escape'],
+  restart: ['KeyR'],
+};
+
+const PREVENT_KEYS = new Set(Object.values(ACTION_KEYS).flat());
+
+export function createInput({ onMute = () => {} } = {}) {
+  const held = new Set();
+  const pressed = new Set();
+  const released = new Set();
+
+  const onKeyDown = (event) => {
+    if (PREVENT_KEYS.has(event.code)) event.preventDefault();
+    if (!held.has(event.code)) pressed.add(event.code);
+    held.add(event.code);
+    if (event.code === 'KeyM' && !event.repeat) onMute();
+  };
+  const onKeyUp = (event) => {
+    if (PREVENT_KEYS.has(event.code)) event.preventDefault();
+    held.delete(event.code);
+    released.add(event.code);
+  };
+  const onBlur = () => {
+    held.clear();
+    pressed.clear();
+    released.clear();
+  };
+
+  window.addEventListener('keydown', onKeyDown, { passive: false });
+  window.addEventListener('keyup', onKeyUp, { passive: false });
+  window.addEventListener('blur', onBlur);
+
   return {
-    held: action => held.has(action),
-    take(action, seconds = action === 'jump' ? MOTION.jumpBuffer : 0.3) {
-      const time = presses.get(action); if (time === undefined) return false;
-      presses.delete(action); return performance.now() - time < seconds * 1000;
+    down(action) {
+      return (ACTION_KEYS[action] || []).some((key) => held.has(key));
     },
-    clear: () => { presses.clear(); held.clear(); },
+    take(action) {
+      const keys = ACTION_KEYS[action] || [];
+      const index = keys.findIndex((key) => pressed.has(key));
+      if (index < 0) return false;
+      for (const key of keys) pressed.delete(key);
+      return true;
+    },
+    wasReleased(action) {
+      const keys = ACTION_KEYS[action] || [];
+      const found = keys.some((key) => released.has(key));
+      if (found) for (const key of keys) released.delete(key);
+      return found;
+    },
+    takeStart() {
+      const startKeys = ['Space', 'Enter'];
+      const found = startKeys.some((key) => pressed.has(key));
+      if (found) for (const key of startKeys) pressed.delete(key);
+      return found;
+    },
+    clearEdges() {
+      pressed.clear();
+      released.clear();
+    },
+    inject(action) {
+      const key = ACTION_KEYS[action]?.[0];
+      if (key) pressed.add(key);
+    },
+    destroy() {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    },
   };
 }

@@ -1,306 +1,202 @@
-/* The escape artist: a compact, warm turkey built around a feet-at-zero frame. */
-import { VIEW, MOTION } from './config.js';
-import { integrateTurkey } from './physics.js';
-import { drawGlow, drawText } from './lighting.js';
+import * as THREE from '../vendor/three.module.min.js';
 
-const FIT = .91;
-const INK = '#6B3A22';
-const BODY_LIGHT = '#C98B4A';
-const BODY_DARK = '#8A4E28';
-
-export function createTurkey() {
-  return { x: VIEW.heroX, y: 0, previousY: 0, vy: 0, grounded: true, state: 'run', flaps: 1, coyote: 0.1, jumpHold: 0, dash: 0, dashCooldown: 0, hurt: 0, stumble: 0, flapPose: 0, anim: 0, hidden: false };
-}
-
-export function updateTurkey(turkey, input, dt, inCover, sound) {
-  turkey.anim += dt; turkey.dashCooldown = Math.max(0, turkey.dashCooldown - dt);
-  turkey.dash = Math.max(0, turkey.dash - dt); turkey.hurt = Math.max(0, turkey.hurt - dt);
-  turkey.stumble = Math.max(0, turkey.stumble - dt); turkey.flapPose = Math.max(0, turkey.flapPose - dt);
-  if (input.take('dash') && turkey.dashCooldown <= 0) { turkey.dash = MOTION.dashDuration; turkey.dashCooldown = MOTION.dashCooldown; sound('dash'); }
-  if ((turkey.grounded || turkey.coyote > 0 || turkey.flaps > 0) && input.take('jump')) {
-    if (turkey.grounded || turkey.coyote > 0) { turkey.vy = MOTION.jumpVelocity; turkey.jumpHold = 0; turkey.grounded = false; turkey.coyote = 0; sound('jump'); }
-    else if (turkey.flaps > 0) { turkey.vy = MOTION.flapVelocity; turkey.flaps--; turkey.flapPose = .35; turkey.jumpHold = 0; sound('flap'); }
+function featheredTexture(breast = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  context.fillStyle = breast ? '#c98a52' : '#b4703c';
+  context.fillRect(0, 0, 256, 256);
+  if (breast) {
+    const shine = context.createLinearGradient(0, 0, 256, 0);
+    shine.addColorStop(0, 'rgba(255,227,178,0)');
+    shine.addColorStop(0.48, 'rgba(255,227,178,.24)');
+    shine.addColorStop(1, 'rgba(255,227,178,0)');
+    context.fillStyle = shine; context.fillRect(0, 0, 256, 256);
   }
-  integrateTurkey(turkey, dt, input.held('jump'));
-  turkey.hidden = input.held('slide') && turkey.grounded && inCover;
-  turkey.state = turkey.stumble > 0 ? 'stumble' : turkey.dash > 0 ? 'dash' : turkey.hidden ? 'hidden' : input.held('slide') && turkey.grounded ? 'slide' : turkey.flapPose > 0 ? 'flap' : !turkey.grounded ? 'jump' : 'run';
-}
-
-export function stumbleTurkey(turkey) { turkey.hurt = MOTION.hurtDuration; turkey.stumble = MOTION.stumbleDuration; turkey.vy = -175; }
-
-function fillBody(ctx) {
-  const gradient = ctx.createLinearGradient(0, -58, 0, 58);
-  gradient.addColorStop(0, BODY_LIGHT); gradient.addColorStop(1, BODY_DARK);
-  return gradient;
-}
-
-function drawTailFeather(ctx, length, width, angle, rootX = 0, backRow = false) {
-  const cream = backRow ? '#D8C89F' : '#F3DFB8';
-  const chestnut = backRow ? '#9F6839' : '#B5763C';
-  const tip = backRow ? '#5F341F' : INK;
-  ctx.save(); ctx.translate(rootX, 0); ctx.rotate(angle);
-  ctx.beginPath();
-  ctx.moveTo(2, -width * .5);
-  ctx.quadraticCurveTo(-length * .13, -width * .62, -length * .38, -width * .54);
-  ctx.bezierCurveTo(-length * .67, -width * .49, -length * .91, -width * .36, -length * .97, -width * .2);
-  ctx.quadraticCurveTo(-length * 1.045, 0, -length * .97, width * .2);
-  ctx.bezierCurveTo(-length * .91, width * .36, -length * .67, width * .49, -length * .38, width * .54);
-  ctx.quadraticCurveTo(-length * .13, width * .62, 2, width * .5); ctx.closePath();
-  ctx.fillStyle = cream; ctx.fill();
-  ctx.save(); ctx.clip();
-  ctx.fillStyle = chestnut; ctx.fillRect(-length * .86, -width, length * .43, width * 2);
-  ctx.fillStyle = tip; ctx.fillRect(-length * 1.06, -width, length * .11, width * 2);
-  ctx.strokeStyle = '#FFF0CF'; ctx.lineWidth = 1; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-3, 0); ctx.quadraticCurveTo(-length * .45, -1.2, -length * .91, 0); ctx.stroke();
-  ctx.restore(); ctx.restore();
-}
-
-function drawTailFan(ctx, spread, raised, flattened, clock) {
-  ctx.save(); ctx.translate(-64, -200);
-  if (raised) ctx.rotate(.262);
-  if (flattened) ctx.scale(1, .4);
-  ctx.scale(.6, .72);
-  const angles = Array.from({ length: 9 }, (_, i) => {
-    const open = 10 + i * 20;
-    return (70 + (open - 70) * spread) * Math.PI / 180;
-  });
-  const lengths = [115, 120, 125, 130, 135, 130, 125, 120, 115];
-  const tips = angles.map((angle, i) => ({ x: -lengths[i] * Math.cos(angle), y: -lengths[i] * Math.sin(angle) }));
-
-  // A single underpainting keeps the scalloped rim continuous between quills.
-  ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(tips[0].x, tips[0].y);
-  for (let i = 1; i < tips.length; i++) {
-    const a = tips[i - 1], b = tips[i];
-    ctx.quadraticCurveTo((a.x + b.x) * .5 - 6, (a.y + b.y) * .5, b.x, b.y);
-  }
-  ctx.lineTo(0, 19); ctx.closePath(); ctx.fillStyle = '#8A4E28'; ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
-
-  // Four darker back feathers peek out ten pixels behind the nine front feathers.
-  for (const i of [0, 2, 4, 6]) {
-    drawTailFeather(ctx, lengths[i] + 2, 31, angles[i], -10, true);
-  }
-  for (let i = 0; i < 9; i++) {
-    const bob = Math.sin(clock * 4 + i * .6) * .45;
-    drawTailFeather(ctx, lengths[i], 32, angles[i] + bob * Math.PI / 180, 0, false);
-  }
-
-  ctx.save(); ctx.strokeStyle = '#FFD9A0'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.shadowColor = '#FFD9A0'; ctx.shadowBlur = 4;
-  ctx.beginPath(); ctx.moveTo(tips[1].x, tips[1].y);
-  for (let i = 2; i < 8; i++) ctx.lineTo(tips[i].x, tips[i].y);
-  ctx.stroke(); ctx.restore();
-  ctx.restore();
-}
-
-function drawFoot(ctx, x, y, shade = false) {
-  const outline = shade ? '#5F341F' : INK, gold = shade ? '#BE8745' : '#D89B4E';
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = outline; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 26, y + 1); ctx.stroke();
-  ctx.strokeStyle = gold; ctx.lineWidth = 3.7;
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 26, y + 1); ctx.stroke();
-  for (const [toeX, toeY] of [[26, -1], [23, 4], [19, 7]]) {
-    ctx.strokeStyle = outline; ctx.lineWidth = 4.5;
-    ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + toeX, y + toeY); ctx.stroke();
-    ctx.strokeStyle = gold; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x + toeX, y + toeY); ctx.stroke();
-  }
-}
-
-function drawLeg(ctx, second, pose, stride) {
-  const offset = second ? 30 : 0;
-  const hipX = -16 + offset, normalKneeX = 14 + offset;
-  let kneeX = normalKneeX, kneeY = -42, ankleX = normalKneeX, ankleY = 0;
-  if (pose === 'run' || pose === 'dash') {
-    const swing = (second ? -1 : 1) * stride * 12.5;
-    kneeX += swing * .42; ankleX += swing;
-  } else if (pose === 'jump') {
-    kneeX = hipX + 13; kneeY = -62; ankleX = hipX + 25; ankleY = -35;
-  } else if (pose === 'flap') {
-    kneeX = hipX + 18; kneeY = -60; ankleX = hipX + 27; ankleY = -17;
-  } else if (pose === 'slide' || pose === 'hidden') {
-    kneeX = hipX + 24; kneeY = -47; ankleX = hipX + 42; ankleY = 0;
-  } else if (pose === 'stumble') {
-    kneeX = hipX + 29; kneeY = -43; ankleX = hipX + 22; ankleY = -2;
-  }
-  const outline = second ? '#5F341F' : INK, thigh = second ? '#BE8745' : '#D89B4E';
-  const shank = second ? '#BE8745' : '#E6A652';
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = outline; ctx.lineWidth = 22;
-  ctx.beginPath(); ctx.moveTo(hipX, -95); ctx.lineTo(kneeX, kneeY); ctx.stroke();
-  ctx.strokeStyle = thigh; ctx.lineWidth = 16;
-  ctx.beginPath(); ctx.moveTo(hipX, -95); ctx.lineTo(kneeX, kneeY); ctx.stroke();
-  ctx.strokeStyle = outline; ctx.lineWidth = 9;
-  ctx.beginPath(); ctx.moveTo(kneeX, kneeY); ctx.lineTo(ankleX, ankleY); ctx.stroke();
-  ctx.strokeStyle = shank; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(kneeX, kneeY); ctx.lineTo(ankleX, ankleY); ctx.stroke();
-  drawFoot(ctx, ankleX, ankleY, second);
-  ctx.restore();
-}
-
-function drawBody(ctx) {
-  ctx.save(); ctx.translate(0, -150); ctx.rotate(.21);
-  ctx.fillStyle = fillBody(ctx); ctx.beginPath(); ctx.ellipse(0, 0, 78, 58, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.clip();
-  const light = ctx.createRadialGradient(-36, -34, 2, -30, -33, 52);
-  light.addColorStop(0, '#E5B070'); light.addColorStop(.55, 'rgba(229,176,112,.48)'); light.addColorStop(1, 'rgba(229,176,112,0)');
-  ctx.fillStyle = light; ctx.fillRect(-82, -64, 92, 82); ctx.restore();
-
-  ctx.fillStyle = fillBody(ctx); ctx.beginPath(); ctx.ellipse(44, 2, 44, 52, .07, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.ellipse(0, 0, 78, 58, 0, .64, Math.PI * 2 - .64); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(44, 2, 44, 52, .07, -1.13, 1.13); ctx.stroke();
-  ctx.restore();
-}
-
-function drawWing(ctx, pose) {
-  ctx.save(); ctx.translate(-3, -151);
-  if (pose === 'flap') ctx.rotate(-.52);
-  if (pose === 'stumble') ctx.rotate(-.24);
-  ctx.beginPath();
-  ctx.moveTo(9, -27); ctx.quadraticCurveTo(14, -47, 34, -41);
-  ctx.bezierCurveTo(57, -33, 68, -8, 61, 20);
-  ctx.quadraticCurveTo(59, 29, 52, 29); ctx.quadraticCurveTo(34, 22, 21, 8);
-  ctx.quadraticCurveTo(7, -6, 9, -27); ctx.closePath();
-  ctx.fillStyle = '#B5763C'; ctx.fill(); ctx.strokeStyle = BODY_DARK; ctx.lineWidth = 2; ctx.stroke();
-  ctx.strokeStyle = BODY_DARK; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  for (const [x, y] of [[28, 13], [38, 19], [48, 24]]) {
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 12); ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawNeck(ctx) {
-  ctx.beginPath(); ctx.moveTo(43, -190);
-  ctx.bezierCurveTo(54, -201, 60, -211, 65, -220);
-  ctx.quadraticCurveTo(73, -225, 81, -222);
-  ctx.bezierCurveTo(78, -205, 69, -197, 64, -187);
-  ctx.quadraticCurveTo(54, -184, 43, -190); ctx.closePath();
-  const neck = ctx.createLinearGradient(45, -190, 80, -225);
-  neck.addColorStop(0, BODY_DARK); neck.addColorStop(.55, '#B5763C'); neck.addColorStop(1, BODY_LIGHT);
-  ctx.fillStyle = neck; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2;
-  ctx.lineJoin = 'round'; ctx.stroke();
-}
-
-function drawHead(ctx, lookingUp = false) {
-  ctx.save(); ctx.translate(0, 6);
-  ctx.beginPath(); ctx.ellipse(78, -252, 26, 23, -.08, 0, Math.PI * 2);
-  const face = ctx.createLinearGradient(63, -275, 94, -229);
-  face.addColorStop(0, '#E0C1A1'); face.addColorStop(.58, '#C9A98F'); face.addColorStop(1, '#A9805F');
-  ctx.fillStyle = face; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
-  ctx.translate(78, 0); ctx.scale(26 / 25, 1); ctx.translate(-78, 0);
-
-  ctx.beginPath(); ctx.arc(88, -256, 3, 0, Math.PI * 2); ctx.fillStyle = '#FFFDF5'; ctx.fill();
-  ctx.beginPath(); ctx.arc(88.4, -256 - (lookingUp ? 1.5 : 0), 1.5, 0, Math.PI * 2); ctx.fillStyle = '#35271F'; ctx.fill();
-  ctx.beginPath(); ctx.arc(88.8, -257 - (lookingUp ? 1.7 : 0), .7, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-
-  ctx.beginPath(); ctx.moveTo(100, -252); ctx.lineTo(122, -247); ctx.lineTo(100, -244); ctx.closePath();
-  ctx.fillStyle = '#E8A54B'; ctx.fill(); ctx.strokeStyle = '#754421'; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.strokeStyle = '#754421'; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.moveTo(101, -249); ctx.lineTo(118, -248); ctx.stroke();
-
-  ctx.beginPath(); ctx.moveTo(98, -258); ctx.bezierCurveTo(103, -264, 107, -262, 105, -257);
-  ctx.quadraticCurveTo(102, -254, 99, -255); ctx.closePath();
-  ctx.fillStyle = '#C2352C'; ctx.fill(); ctx.strokeStyle = '#7E241F'; ctx.lineWidth = 1; ctx.stroke();
-
-  ctx.beginPath(); ctx.moveTo(89, -239); ctx.bezierCurveTo(99, -242, 101, -234, 97, -226);
-  ctx.bezierCurveTo(95, -219, 91, -213, 87, -214); ctx.bezierCurveTo(81, -220, 84, -234, 89, -239); ctx.closePath();
-  const wattle = ctx.createLinearGradient(85, -240, 98, -216);
-  wattle.addColorStop(0, '#E24A39'); wattle.addColorStop(.55, '#C2352C'); wattle.addColorStop(1, '#A92322');
-  ctx.fillStyle = wattle; ctx.fill(); ctx.strokeStyle = '#73251F'; ctx.lineWidth = 1.2; ctx.stroke();
-  ctx.restore();
-}
-
-function drawRimLight(ctx) {
-  ctx.save(); ctx.strokeStyle = '#FFD9A0'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.shadowColor = '#FFD9A0'; ctx.shadowBlur = 4;
-  ctx.beginPath(); ctx.moveTo(-72, -150); ctx.quadraticCurveTo(-90, -195, -67, -213); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-47, -207); ctx.quadraticCurveTo(-12, -220, 20, -207); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(70, -263); ctx.quadraticCurveTo(83, -268, 97, -263); ctx.stroke();
-  ctx.restore();
-}
-
-function drawDust(ctx, pose, stride) {
-  ctx.save(); ctx.globalAlpha = .56;
-  if (pose === 'slide' || pose === 'hidden') {
-    ctx.strokeStyle = '#E2BE83'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-52, -10); ctx.quadraticCurveTo(-76, -14, -101, -11); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-48, -4); ctx.quadraticCurveTo(-69, -6, -91, -3); ctx.stroke();
-  } else if (pose === 'run' || pose === 'dash') {
-    const x = -54 - Math.max(0, -stride) * 7;
-    ctx.fillStyle = '#DDBE8F';
-    for (const [dx, dy, r] of [[0, -6, 7], [-10, -2, 5], [8, 0, 3]]) {
-      ctx.beginPath(); ctx.arc(x + dx, dy, r, 0, Math.PI * 2); ctx.fill();
+  for (let row = -1; row < 17; row += 1) {
+    for (let column = -1; column < 14; column += 1) {
+      const x = column * 22 + (row % 2) * 11;
+      const y = row * 16;
+      context.strokeStyle = 'rgba(44,23,13,.08)';
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.moveTo(x - 12, y - 3);
+      context.bezierCurveTo(x - 12, y + 13, x + 12, y + 13, x + 12, y - 3);
+      context.stroke();
     }
   }
-  ctx.restore();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
-function drawLooseFeathers(ctx, time) {
-  ctx.save(); ctx.strokeStyle = '#F3DFB8'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  const loose = [[-112, -181, -132, -198], [-94, -215, -108, -237], [-128, -147, -151, -155]];
-  for (let i = 0; i < loose.length; i++) {
-    const [x1, y1, x2, y2] = loose[i], drift = Math.sin(time * 5 + i) * 2;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(x1 - 8, y1 - 5 + drift, x2, y2 + drift); ctx.stroke();
+function makeFeatherShape() {
+  const positions = [], uvs = [], indices = [];
+  for (let row = 0; row <= 28; row++) {
+    const t = row / 28;
+    const width = t <= 0.88
+      ? 0.026 + 0.092 * Math.sin(t / 0.88 * Math.PI / 2)
+      : 0.118 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.88) / 0.12, 2)));
+    for (let side = 0; side < 3; side++) {
+      const u = side / 2;
+      positions.push((u * 2 - 1) * width, t * 0.95, Math.sin(t * Math.PI / 2) * 0.033 + Math.sin(u * Math.PI) * 0.012);
+      uvs.push(u, t);
+    }
+    if (row < 28) for (let col = 0; col < 2; col++) {
+      const i = row * 3 + col; indices.push(i, i + 1, i + 3, i + 1, i + 4, i + 3);
+    }
   }
-  ctx.restore();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  return geometry;
 }
 
-let silhouette;
-export function drawTurkey(ctx, turkey, time, options = {}) {
-  const pose = options.pose ?? turkey.state;
-  const x = options.x ?? turkey.x, y = options.y ?? VIEW.ground + turkey.y;
-  const scale = options.scale ?? 1;
-  const scaleX = FIT * scale * (options.scaleX ?? 1), scaleY = FIT * scale * (options.scaleY ?? 1);
-  if (options.silhouette) {
-    if (!silhouette) {
-      silhouette = document.createElement('canvas'); silhouette.width = 320; silhouette.height = 320;
-      const mask = silhouette.getContext('2d');
-      drawTurkey(mask, { ...turkey, grounded: true, y: 0 }, 0, { x: 160, y: 300, pose: 'flap', ghost: true });
-      mask.globalCompositeOperation = 'source-in'; mask.fillStyle = '#2C3F3F'; mask.fillRect(0, 0, 320, 320);
+function tailTexture(color) {
+  const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 512;
+  const c = canvas.getContext('2d'); c.fillStyle = color; c.fillRect(0, 0, 128, 512);
+  c.fillStyle = '#f4dba3'; c.fillRect(0, 0, 128, 54);
+  c.fillStyle = '#503322'; c.fillRect(0, 54, 128, 10);
+  for (let y = 8; y < 512; y += 7) {
+    c.strokeStyle = 'rgba(255,236,194,.14)'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(64, y + 16); c.lineTo(0, y - 8); c.moveTo(64, y + 16); c.lineTo(128, y - 8); c.stroke();
+  }
+  c.strokeStyle = 'rgba(255,227,175,.5)'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(64, 500); c.lineTo(64, 16); c.stroke();
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function mesh(geometry, material, position, scale = null, rotation = null) {
+  const object = new THREE.Mesh(geometry, material);
+  object.position.set(...position);
+  if (scale) object.scale.set(...scale);
+  if (rotation) object.rotation.set(...rotation);
+  object.castShadow = true;
+  object.receiveShadow = true;
+  return object;
+}
+
+function makeTube(points, radius, material) {
+  const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 6, false), material);
+  tube.castShadow = true;
+  return tube;
+}
+
+export function createTurkey(scene) {
+  const root = new THREE.Group();
+  root.name = 'Pip the turkey';
+  const bodyMotion = new THREE.Group();
+  root.add(bodyMotion);
+
+  const bronze = new THREE.MeshStandardMaterial({ map: featheredTexture(), roughness: 0.8 });
+  const warmBrown = new THREE.MeshStandardMaterial({ color: '#8f5a2e', roughness: 0.86 });
+  const breastMat = new THREE.MeshStandardMaterial({ map: featheredTexture(true), roughness: 0.78 });
+  const wingMat = new THREE.MeshStandardMaterial({ map: featheredTexture(), roughness: 0.82 });
+  const featherGeo = makeFeatherShape();
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.68, 0.32);
+  bodyMotion.add(tail);
+  const tailMats = ['#c98a4b', '#8f5a2e'].map((color) => new THREE.MeshStandardMaterial({
+    map: tailTexture(color), side: THREE.DoubleSide, roughness: 0.82,
+  }));
+  for (let index = 0; index < 13; index += 1) {
+    const featherGroup = new THREE.Group();
+    featherGroup.rotation.z = THREE.MathUtils.degToRad(-75 + index * 12.5);
+    featherGroup.position.z = Math.abs(index - 6) * -0.007;
+    featherGroup.add(mesh(featherGeo, tailMats[index % 2], [0, 0, 0]));
+    tail.add(featherGroup);
+  }
+
+  bodyMotion.add(mesh(new THREE.SphereGeometry(0.42, 32, 24), bronze, [0, 0.62, -0.1]));
+  bodyMotion.add(mesh(new THREE.SphereGeometry(0.4, 32, 24), bronze, [0, 0.52, 0]));
+  bodyMotion.add(mesh(new THREE.SphereGeometry(0.34, 28, 22), bronze, [0, 0.66, 0.18]));
+  bodyMotion.add(mesh(new THREE.SphereGeometry(1, 32, 24), breastMat, [0, 0.6, -0.32], [0.335, 0.37, 0.22]));
+
+  const neckMat = new THREE.MeshStandardMaterial({ color: '#d8a96c', roughness: 0.88 });
+  const neck = mesh(new THREE.CylinderGeometry(0.075, 0.13, 0.42, 24), neckMat,
+    [0, 1.01, -0.35], null, [-THREE.MathUtils.degToRad(40), 0, 0]);
+  bodyMotion.add(neck);
+  bodyMotion.add(mesh(new THREE.TorusGeometry(0.121, 0.021, 8, 28), neckMat,
+    [0, 0.88, -0.24], [1, 0.82, 1], [Math.PI / 2 - 0.7, 0, 0]));
+  const head = new THREE.Group();
+  head.position.set(0, 1.23, -0.5);
+  bodyMotion.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.17, 28, 22), new THREE.MeshStandardMaterial({ color: '#c07a44', roughness: 0.8 }), [0, 0, 0]));
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#fff5df', roughness: 0.24 });
+  const black = new THREE.MeshStandardMaterial({ color: '#171519', roughness: 0.2 });
+  const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  for (const side of [-1, 1]) {
+    head.add(mesh(new THREE.SphereGeometry(0.045, 18, 14), eyeWhite, [side * 0.125, 0.035, -0.108]));
+    head.add(mesh(new THREE.SphereGeometry(0.028, 16, 12), black, [side * 0.136, 0.034, -0.139], [1, 1, 0.7]));
+    head.add(mesh(new THREE.SphereGeometry(0.006, 8, 6), glint, [side * 0.136 - 0.008, 0.045, -0.159]));
+  }
+
+  const beak = mesh(new THREE.ConeGeometry(0.065, 0.16, 12), new THREE.MeshStandardMaterial({ color: '#d9a13c', roughness: 0.64 }),
+    [0, -0.032, -0.216], [1, 1, 0.78], [-Math.PI / 2 - 0.16, 0, 0]);
+  head.add(beak);
+  const red = new THREE.MeshStandardMaterial({ color: '#cb352d', roughness: 0.66 });
+  head.add(mesh(new THREE.ConeGeometry(0.028, 0.14, 12), red, [0.017, 0.01, -0.185], [1, 1, 0.6], [-2.55, 0, -0.2]));
+  head.add(mesh(new THREE.SphereGeometry(0.09, 20, 16), red, [0.012, -0.154, -0.144], [0.68, 1.5, 0.5]));
+  head.add(makeTube([[0, -0.07, -0.15], [0.025, -0.15, -0.18], [0.012, -0.22, -0.15]], 0.025, red));
+
+  const wings = [];
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Group();
+    wing.position.set(side * 0.34, 0.71, 0.005);
+    bodyMotion.add(wing);
+    wing.add(mesh(new THREE.SphereGeometry(1, 28, 20), wingMat, [side * 0.12, -0.08, 0.04], [0.34, 0.12, 0.42], [0.1, 0, side * 0.15]));
+    for (let feather = 0; feather < 3; feather += 1) {
+      wing.add(mesh(new THREE.SphereGeometry(1, 12, 8), warmBrown,
+        [side * (0.22 + feather * 0.08), -0.1, 0.32 + feather * 0.03], [0.07, 0.065, 0.23], [0.25, side * 0.15, side * -0.22]));
     }
-    ctx.save(); ctx.translate(x, y); ctx.scale(scaleX, scaleY);
-    ctx.filter = 'drop-shadow(2px -2px 0 #E8D49D)'; ctx.drawImage(silhouette, -160, -300); ctx.restore(); return;
+    wings.push(wing);
   }
-  if (pose === 'dash' && !options.ghost) {
-    for (let i = 3; i > 0; i--) {
-      ctx.save(); ctx.globalAlpha = .12 + (3 - i) * .06;
-      drawTurkey(ctx, turkey, time - i * .08, { ...options, x: x - i * 42, ghost: true }); ctx.restore();
+
+  const legMat = new THREE.MeshStandardMaterial({ color: '#d9a13c', roughness: 0.76 });
+  const clawMat = new THREE.MeshStandardMaterial({ color: '#f5d69a', roughness: 0.65 });
+  const feet = [];
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.21, 0.32, -0.015);
+    bodyMotion.add(leg);
+    leg.add(mesh(new THREE.CylinderGeometry(0.033, 0.028, 0.16, 12), legMat, [0, -0.07, 0.015], null, [-0.22, 0, 0]));
+    leg.add(mesh(new THREE.SphereGeometry(0.042, 12, 10), legMat, [0, -0.14, 0.032]));
+    leg.add(mesh(new THREE.CylinderGeometry(0.027, 0.024, 0.15, 12), legMat, [0, -0.215, 0.015], null, [0.25, 0, 0]));
+    for (let toe = -1; toe <= 1; toe += 1) {
+      leg.add(makeTube([[0, -0.28, -0.01], [toe * 0.065, -0.292, -0.1], [toe * 0.09, -0.29, -0.19]], 0.018, legMat));
+      leg.add(mesh(new THREE.ConeGeometry(0.019, 0.065, 8), clawMat, [toe * 0.096, -0.29, -0.21], null, [-Math.PI / 2, 0, -toe * 0.1]));
     }
+    leg.add(makeTube([[0, -0.28, 0], [0, -0.29, 0.08]], 0.017, legMat));
+    feet.push(leg);
   }
 
-  const airborne = !turkey.grounded || pose === 'jump' || pose === 'flap';
-  if (!options.ghost && !airborne) {
-    ctx.save(); ctx.fillStyle = 'rgba(42,20,16,.35)';
-    ctx.beginPath(); ctx.ellipse(x, y + 2, 75, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  }
+  scene.add(root);
+  return { root, bodyMotion, tail, wings, feet, head };
+}
 
-  ctx.save(); ctx.translate(x, y); ctx.scale(scaleX, scaleY);
-  if (pose === 'slide' || pose === 'hidden') ctx.scale(1, .55);
-  const stride = Math.sin(time * 19);
-  drawDust(ctx, pose, stride);
-  drawTailFan(ctx, pose === 'run' || pose === 'dash' ? .85 : pose === 'slide' || pose === 'hidden' ? .5 : 1,
-    pose === 'jump', pose === 'slide' || pose === 'hidden', time);
-  drawLeg(ctx, true, pose, stride); drawLeg(ctx, false, pose, stride);
-
-  ctx.save();
-  if (pose === 'run' || pose === 'dash') { ctx.translate(0, -150); ctx.rotate(.17); ctx.translate(0, 150); }
-  if (pose === 'stumble') { ctx.translate(0, -150); ctx.rotate(-.08); ctx.translate(0, 150); }
-  drawBody(ctx);
-  drawWing(ctx, pose);
-
-  if (pose === 'stumble') {
-    ctx.save(); ctx.translate(52, -190); ctx.rotate(-.38); ctx.translate(-52, 190);
-    drawNeck(ctx); drawHead(ctx); ctx.restore();
-  } else {
-    drawNeck(ctx); drawHead(ctx, pose === 'slide' || pose === 'hidden');
+export function animateTurkey(turkey, state, time) {
+  const running = state.mode === 'play' && !state.caught;
+  const jump = state.jumpY || 0;
+  const sliding = !!state.sliding;
+  turkey.root.position.set(state.x || 0, jump, state.titlePose ? 1.2 : 0);
+  turkey.root.scale.setScalar(state.titleScale || 1);
+  turkey.root.scale.y *= sliding ? 0.42 : 1;
+  turkey.root.rotation.y = state.titlePose ? Math.PI - Math.PI * 25 / 180 : -0.24;
+  turkey.bodyMotion.position.y = running ? Math.sin(time * 18) * 0.035 : Math.sin(time * 1.7) * 0.018;
+  turkey.bodyMotion.rotation.z = state.hit ? Math.sin(time * 32) * 0.08 : (state.dash ? Math.sin(time * 22) * 0.03 : 0);
+  turkey.tail.rotation.set(0.08 + Math.sin(time * (running ? 6.8 : 1.2)) * 0.1, Math.sin(time * 2.4) * 0.035, Math.sin(time * 1.7) * 0.025);
+  const foldedAngle = THREE.MathUtils.degToRad(60);
+  const liftedAngle = THREE.MathUtils.degToRad(25);
+  for (const [index, side] of [-1, 1].entries()) {
+    const folded = -side * foldedAngle;
+    const angle = jump > 0 ? side * liftedAngle : folded + (running ? -side * Math.sin(time * 9) * 0.12 : 0);
+    turkey.wings[index].rotation.set(0, sliding ? -side * 0.78 : 0, angle);
   }
-  drawRimLight(ctx);
-  if (pose === 'stumble') drawLooseFeathers(ctx, time);
-  ctx.restore();
-  if (pose === 'hidden') {
-    drawGlow(ctx, 35, -108, 32, '225,191,116', .16);
-    drawText(ctx, 'HIDDEN', 36, -125, 13, '#F3DFB8', { align: 'center', spacing: 1 });
-  }
-  ctx.restore();
+  turkey.feet[0].rotation.x = running ? Math.sin(time * 18) * 0.6 : 0;
+  turkey.feet[1].rotation.x = running ? Math.sin(time * 18 + Math.PI) * 0.6 : 0;
+  turkey.head.rotation.z = state.hit ? Math.sin(time * 30) * 0.12 : Math.sin(time * 2) * 0.025;
 }

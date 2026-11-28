@@ -1,66 +1,111 @@
-/* Asset-free WebAudio: plucked harvest music, footfalls, gobbles and responsive action cues. */
-import { createRandom } from './random.js';
-const NOTES = [196, 246.94, 293.66, 392, 329.63, 293.66, 246.94, 220, 196, 293.66, 392, 440, 392, 329.63, 293.66, 246.94];
 export function createAudio() {
-  let context = null, master = null, muted = false, nextNote = 0, beat = 0, noiseBuffer = null;
-  function tone(frequency, duration, volume = .1, type = 'triangle', when = context?.currentTime ?? 0, end = frequency) {
+  let context, master, music;
+  let muted = false;
+  try { muted = localStorage.getItem('fowl-play-muted') === 'true'; } catch { /* private mode */ }
+  let playing = false;
+  let timer = null;
+  let nextBeat = 0;
+  let step = 0;
+  const beat = 60 / 108;
+  const musicSources = new Set();
+
+  function voice(frequency, duration, type = 'sine', volume = 0.12, when = 0, slideTo, loop = false) {
     if (!context || muted) return;
-    const oscillator = context.createOscillator(), envelope = context.createGain();
-    oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, when);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, end), when + duration);
-    envelope.gain.setValueAtTime(.0001, when); envelope.gain.exponentialRampToValueAtTime(volume, when + .008); envelope.gain.exponentialRampToValueAtTime(.0001, when + duration);
-    oscillator.connect(envelope); envelope.connect(master); oscillator.start(when); oscillator.stop(when + duration + .02);
+    const start = context.currentTime + when;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (slideTo) oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.009);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain).connect(loop ? music : master);
+    oscillator.start(start); oscillator.stop(start + duration + 0.02);
+    if (loop) musicSources.add(oscillator);
+    oscillator.onended = () => { musicSources.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
   }
-  function rustle(duration, volume = .05, cutoff = 1200) {
+  function noise(duration = 0.1, volume = 0.09, frequency = 900, when = 0, loop = false) {
     if (!context || muted) return;
-    const source = context.createBufferSource(), filter = context.createBiquadFilter(), envelope = context.createGain();
-    source.buffer = noiseBuffer; filter.type = 'lowpass'; filter.frequency.value = cutoff;
-    envelope.gain.setValueAtTime(volume, context.currentTime); envelope.gain.exponentialRampToValueAtTime(.0001, context.currentTime + duration);
-    source.connect(filter); filter.connect(envelope); envelope.connect(master); source.start(); source.stop(context.currentTime + duration);
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const source = context.createBufferSource(); source.buffer = buffer;
+    const filter = context.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = frequency; filter.Q.value = 0.65;
+    const gain = context.createGain(); const start = context.currentTime + when;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(filter).connect(gain).connect(loop ? music : master); source.start(start);
+    if (loop) musicSources.add(source);
+    source.onended = () => { musicSources.delete(source); source.disconnect(); filter.disconnect(); gain.disconnect(); };
   }
-  function unlock() {
-    if (!context) {
-      const Audio = window.AudioContext || window.webkitAudioContext; if (!Audio) return;
-      try {
-        context = new Audio(); master = context.createGain(); master.gain.value = muted ? 0 : .65; master.connect(context.destination);
-        noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-        const data = noiseBuffer.getChannelData(0), rng = createRandom(44); for (let i = 0; i < data.length; i++) data[i] = rng() * 2 - 1;
-        nextNote = context.currentTime + .1;
-      } catch { context = null; return; }
-    }
-    if (context.state === 'suspended') context.resume().catch(() => {});
+  function stopLoop() {
+    clearInterval(timer); timer = null;
+    for (const source of musicSources) { try { source.stop(); } catch { /* already ended */ } }
+    musicSources.clear();
+    if (music) music.gain.setValueAtTime(0, context.currentTime);
   }
-  function play(name) {
-    if (!context || muted) return;
-    const now = context.currentTime;
-    switch (name) {
-      case 'jump': tone(230, .17, .09, 'triangle', now, 520); break;
-      case 'flap': rustle(.2, .13, 1800); tone(370, .15, .06, 'sine', now, 650); break;
-      case 'dash': rustle(.24, .12, 4100); tone(150, .23, .07, 'sine', now, 900); break;
-      case 'corn': tone(740, .08, .08, 'triangle'); tone(1110, .13, .07, 'sine', now + .07); break;
-      case 'wishbone': [523, 659, 784].forEach((f, i) => tone(f, .2, .075, 'triangle', now + i * .08)); break;
-      case 'decoy': tone(480, .1, .08, 'triangle', now, 180); tone(260, .19, .08, 'triangle', now + .2, 95); break;
-      case 'hurt': rustle(.25, .17, 900); tone(180, .25, .14, 'sawtooth', now, 58); break;
-      case 'near': tone(800, .18, .08, 'sine', now, 1250); rustle(.1, .055, 3800); break;
-      case 'knife': rustle(.17, .08, 6000); break;
-      case 'step': rustle(.035, .035, 600); break;
-      case 'stage': [330, 440, 554, 659].forEach((f, i) => tone(f, .3, .06, 'triangle', now + i * .12)); break;
-      case 'escaped': [392, 494, 587, 784, 988, 1175].forEach((f, i) => tone(f, .6, .1, 'triangle', now + i * .14)); break;
-      case 'caught': [330, 311, 294, 196].forEach((f, i) => tone(f, .5, .1, 'triangle', now + i * .24)); break;
-      case 'pause': tone(440, .08, .07); break;
-    }
+  function startLoop() {
+    if (timer || !context || !playing || muted) return;
+    music.gain.setValueAtTime(0.7, context.currentTime);
+    nextBeat = context.currentTime + 0.025;
+    // Four bars of eight eighth-notes: plucked roots, brushed hats, whistled melody.
+    const bass = [110, 110, 146.83, 98];
+    const lead = [440, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25,
+      440, 0, 392, 440, 523.25, 0, 440, 0,
+      587.33, 0, 659.25, 698.46, 659.25, 0, 587.33, 523.25,
+      392, 0, 440, 523.25, 440, 0, 392, 0];
+    const schedule = () => {
+      if (nextBeat < context.currentTime - 0.1) nextBeat = context.currentTime + 0.02;
+      while (nextBeat < context.currentTime + 0.12) {
+        const delay = Math.max(0, nextBeat - context.currentTime);
+        const bar = Math.floor(step / 8);
+        if (step % 2 === 0) voice(bass[bar] * (step % 8 === 4 ? 1.5 : 1), 0.22, 'triangle', 0.14, delay, bass[bar] * 0.98, true);
+        noise(0.075, step % 2 ? 0.06 : 0.035, 6200, delay, true);
+        if (lead[step]) { voice(lead[step], 0.24, 'sine', 0.07, delay, lead[step] * 1.006, true); voice(lead[step] * 2, 0.19, 'sine', 0.009, delay, null, true); }
+        step = (step + 1) % 32; nextBeat += beat / 2;
+      }
+    };
+    schedule(); timer = setInterval(schedule, 30);
   }
   return {
-    unlock, play,
-    get muted() { return muted; },
-    toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : .65, context.currentTime, .05); return muted; },
-    update(playing = true) {
-      if (!context || muted || context.state !== 'running') return;
-      if (nextNote < context.currentTime - .5) nextNote = context.currentTime;
-      while (nextNote < context.currentTime + .12) {
-        tone(NOTES[beat % NOTES.length], .24, playing ? .032 : .02, 'triangle', nextNote);
-        if (beat % 4 === 0) tone(98 * (beat % 8 ? 1.5 : 1), .4, .045, 'sine', nextNote);
-        beat++; nextNote += .255;
+    unlock() {
+      if (!context) {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return;
+        context = new Audio(); master = context.createGain(); music = context.createGain();
+        master.gain.value = muted ? 0 : 0.35; music.connect(master); master.connect(context.destination);
+      }
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      startLoop();
+    },
+    setPlaying(value) { playing = value; if (value) startLoop(); else stopLoop(); },
+    isMuted: () => muted,
+    status: () => ({ unlocked: !!context, playing, looping: !!timer, muted, bpm: 108, bars: 4, master: master?.gain.value ?? null }),
+    toggleMute() {
+      muted = !muted;
+      try { localStorage.setItem('fowl-play-muted', String(muted)); } catch { /* private mode */ }
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.35, context.currentTime, 0.015);
+      if (muted) stopLoop(); else startLoop();
+    },
+    play(event, combo = 1) {
+      if (!context || muted) return;
+      switch (event) {
+        case 'start': voice(247, 0.12, 'triangle'); voice(330, 0.19, 'triangle', 0.12, 0.09); break;
+        case 'jump': noise(0.23, 0.12, 1300); voice(235, 0.18, 'sine', 0.09, 0, 480); break;
+        case 'flap': noise(0.12, 0.13, 1700); noise(0.13, 0.1, 2300, 0.1); break;
+        case 'slide': noise(0.2, 0.09, 650); break;
+        case 'step': voice(78, 0.055, 'sine', 0.06, 0, 48); noise(0.045, 0.04, 320); break;
+        case 'dash': noise(0.45, 0.16, 1700); voice(170, 0.3, 'triangle', 0.06, 0, 390); break;
+        case 'transition': noise(1.2, 0.14, 2200); voice(140, 1.2, 'sine', 0.05, 0, 520); break;
+        case 'decoy': voice(580, 0.12, 'square', 0.05, 0, 360); break;
+        case 'corn': voice(660, 0.1); voice(880, 0.16, 'sine', 0.1, 0.08); break;
+        case 'wishbone': voice(523.25, 0.12); voice(783.99, 0.3, 'sine', 0.12, 0.1); break;
+        case 'near': voice(440 * 2 ** ((combo - 1) / 6), 0.16, 'sine', 0.1); break;
+        case 'hit': noise(0.3, 0.22, 230); voice(94, 0.3, 'triangle', 0.2, 0, 38); break;
+        case 'catch': voice(196, 0.6, 'sawtooth', 0.08, 0, 49); voice(233, 0.5, 'triangle', 0.1, 0.06, 55); break;
+        case 'escape': [392, 523.25, 659.25, 783.99].forEach((note, i) => voice(note, 0.42, 'triangle', 0.14, i * 0.16)); break;
+        default: break;
       }
     },
   };

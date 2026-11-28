@@ -1,161 +1,197 @@
-/* Handmade Thanksgiving obstacles, readable tells, and moving carving-knife/pitchfork volleys. */
-import { VIEW, PALETTE as P } from './config.js';
-import { paperPath, oval, inkLine, drawGlow, roundRect, drawText } from './lighting.js';
-import { createHazard } from './course.js';
-function findClearThrow(course, worldX, speed, vx) {
-  for (let lead = 1150; lead < 2200; lead += 180) {
-    const intercept = worldX + lead * speed / (speed - vx);
-    const blocked = course.hazards.some(h => !h.passed && ['hay', 'fence', 'goose', 'pumpkin', 'crate', 'dog', 'pin', 'flame', 'steam'].includes(h.type) && Math.abs(h.x - intercept) < 360);
-    if (!blocked) return worldX + lead;
+import * as THREE from '../vendor/three.module.min.js';
+
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...extra });
+function strawTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'); x.fillStyle = '#d9aa57'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 950; i++) {
+    const a = (i * 73.27) % 256, b = (i * 41.63) % 256;
+    x.strokeStyle = i % 3 ? 'rgba(255,224,141,.3)' : 'rgba(113,73,30,.18)'; x.lineWidth = i % 3 ? 1 : 0.6;
+    x.beginPath(); x.moveTo(a, b); x.lineTo(a + Math.sin(i) * 2, b + 8 + i % 25); x.stroke();
   }
-  return null;
+  const texture = new THREE.CanvasTexture(c); texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(2, 1); return texture;
 }
-export function spawnKnifeVolley(course, worldX, phase = 0, speed = 500) {
-  const x = findClearThrow(course, worldX, speed, -105);
-  if (x !== null) { const first = createHazard('knife', x, phase), second = createHazard('knife', x + 90, phase + 1); first.angle = -.2; second.angle = .2; course.hazards.push(first, second); }
+const straw = mat('#ffffff', { map: strawTexture() });
+const twine = mat('#88613c');
+const wood = mat('#b38a58');
+const iron = mat('#39343d', { metalness: 0.68, roughness: 0.38 });
+const steel = mat('#c3d3da', { metalness: 0.35, roughness: 0.23, emissive: '#86a3b0', emissiveIntensity: 0.18 });
+const ember = new THREE.MeshBasicMaterial({ color: '#ffc56d', toneMapped: false });
+const box = new THREE.BoxGeometry(1, 1, 1);
+const moteGeo = new THREE.OctahedronGeometry(0.035);
+
+export function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,250,209,1)');
+  g.addColorStop(0.2, 'rgba(255,193,89,.7)');
+  g.addColorStop(1, 'rgba(255,124,30,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
-export function spawnPitchforkVolley(course, worldX, speed = 430) {
-  const x = findClearThrow(course, worldX, speed, -80);
-  if (x !== null) course.hazards.push(createHazard('pitchfork', x, 1));
+let glow;
+export function glowSprite(color = '#ffd69b', opacity = 0.6) {
+  glow ||= glowTexture();
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true,
+    opacity, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
 }
-export function updateHazards(course, dt, camera) {
-  for (const hazard of course.hazards) if (!hazard.passed && hazard.x - camera < 1550 && hazard.vx) hazard.x += hazard.vx * dt;
+export function mesh(parent, geometry, material, position = [0, 0, 0], scale = [1, 1, 1]) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(...position);
+  m.scale.set(...scale);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
 }
-export function drawHayBale(ctx, x, y, scale = 1) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-  paperPath(ctx, 'M-62-80 L43-88 L62-73 L65-5 L-57 0 L-67-15Z', '#EDC46B', '#B17D3F', '#775136', 2, -90, 0);
-  paperPath(ctx, 'M-62-80 L43-88 L62-73 L-44-65Z', '#FFDC88', '#DFA851', '#AE7D3D', 1.5, -88, -65);
-  for (let i = 0; i < 23; i++) {
-    const yy = -65 + i * 2.5, xx = -56 + i % 4 * 4;
-    inkLine(ctx, `M${xx} ${yy} l${82 + i % 6 * 3} -5`, i % 3 === 0 ? '#F7D985' : '#B78645', 1);
+function block(parent, material, position, scale) { return mesh(parent, box, material, position, scale); }
+
+function accent(root, color, count = 5) {
+  const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.65 });
+  const particles = new THREE.InstancedMesh(moteGeo, material, count);
+  particles.name = 'hazard motes';
+  const dummy = new THREE.Object3D();
+  root.add(particles);
+  root.userData.animateAccent = (time) => {
+    for (let i = 0; i < count; i++) {
+      const p = (time * 0.35 + i / count) % 1;
+      dummy.position.set(Math.sin(i * 7.3 + time) * 0.68, 0.1 + p * 1.15, Math.cos(i * 3.1) * 0.45);
+      dummy.rotation.set(p * 5, p * 3, i);
+      dummy.scale.setScalar((1 - p) * 0.8);
+      dummy.updateMatrix();
+      particles.setMatrixAt(i, dummy.matrix);
+    }
+    particles.instanceMatrix.needsUpdate = true;
+  };
+  root.userData.animateAccent(0);
+}
+function hazard(type, collider, beats, color) {
+  const root = new THREE.Group();
+  root.name = type;
+  root.userData = { type, collider, beats, active: true };
+  accent(root, color);
+  return root;
+}
+
+export function tint(root, stage = 'farmyard') {
+  const kitchen = stage === 'kitchen';
+  root.traverse((m) => {
+    if (!m.isMesh || !m.material.isMeshStandardMaterial) return;
+    if (m.material === steel || m.material === iron) return;
+    m.material = m.material.clone();
+    m.material.color.lerp(new THREE.Color(kitchen ? '#44373c' : '#e2ad5b'), kitchen ? 0.65 : 0.08);
+    if (kitchen) m.material.metalness = Math.max(m.material.metalness, 0.35);
+    m.userData.ownedMaterial = true;
+  });
+  return root;
+}
+
+export function hayBale(stage) {
+  const root = hazard('hay', { halfWidth: 0.7, halfDepth: 0.42, bottom: 0, top: 0.9 }, ['jump'], '#edc67d');
+  const bale = mesh(root, new THREE.CylinderGeometry(0.45, 0.45, 1.4, 16), straw, [0, 0.45, 0]);
+  bale.rotation.z = Math.PI / 2;
+  bale.scale.z = 1.75;
+  for (const x of [-0.43, 0.43]) {
+    const band = mesh(root, new THREE.TorusGeometry(0.455, 0.022, 5, 18), twine, [x, 0.45, 0]);
+    band.rotation.y = Math.PI / 2;
+    band.scale.x = 1.75;
   }
-  paperPath(ctx, 'M-30-83 L-24-82 L-22-2 L-29-1Z M25-86 L31-85 L34-5 L27-4Z', '#9F6B3E', '#694B32', '#80542F', 1, -85, 0);
-  inkLine(ctx, 'M-63-77 l10 16 M-51-83 l10 13 M46-83 l8 14', '#FFE09A', 2); ctx.restore();
-}
-export function drawPumpkin(ctx, x, y, scale = 1, rotation = 0) {
-  ctx.save(); ctx.translate(x, y - 32 * scale); ctx.scale(scale, scale); ctx.rotate(rotation);
-  oval(ctx, 0, 0, 42, 34, '#F7AF4B', '#BA4F23', -.04, '#813D26', 2.3);
-  oval(ctx, -13, 0, 22, 33, '#F5A546', '#CC6426', -.1, '#A95225', 1.5);
-  oval(ctx, 11, 0, 17, 33, '#FBB854', '#D56A28', .1, '#B35B27', 1.5);
-  inkLine(ctx, 'M-2-28 Q-10-4-3 27 M-28-21 Q-37-3-24 22 M29-19 Q37 0 27 23', '#FFCD79', 1.5);
-  paperPath(ctx, 'M-7-31 L-5-47 L5-51 L11-47 L4-31Z', '#8D9258', '#505D3D', '#515235', 2, -50, -30);
-  inkLine(ctx, 'M6-39 Q29-49 25-34 Q21-24 15-33', '#84905A', 2); ctx.restore();
-}
-export function drawCarvingKnife(ctx, x, y, angle = 0, scale = 1, trails = true) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(scale, scale);
-  if (trails) {
-    ctx.save(); ctx.globalAlpha = .5;
-    inkLine(ctx, 'M97-3 L213-3 M110 5 L184 5 M103-12 L158-12', '#F9D79F', 2); ctx.restore();
+  for (let i = 0; i < 9; i++) block(root, twine, [-0.6 + i * 0.15, 0.46 + Math.sin(i) * 0.28, 0.72], [0.009, 0.22, 0.009]);
+  for (const side of [-1, 1]) {
+    const points = [];
+    for (let i = 0; i < 160; i++) {
+      const t = i / 159, angle = t * Math.PI * 8, r = 0.035 + t * 0.39;
+      points.push(new THREE.Vector3(side * 0.707, 0.45 + Math.cos(angle) * r, Math.sin(angle) * r * 1.75));
+    }
+    root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#9c743c', transparent: true, opacity: 0.55 })));
   }
-  paperPath(ctx, 'M-83-15 L34-15 L37 12 Q-21 29-92 9 Q-101 5-107-3Z', '#F3F1D6', '#80A1B0', '#495568', 2.4, -17, 23);
-  paperPath(ctx, 'M-99 4 Q-38 19 35 5 L36 13 Q-21 30-92 9Z', '#FFFFFF', '#D4E0DE', '#B9D2D2', 0, 0, 20);
-  paperPath(ctx, 'M38-19 L45-19 L46 20 L37 20Z', '#D3AE65', '#83613F', '#674C3D', 1.5, -19, 20);
-  paperPath(ctx, 'M45-11 C59-19 61-9 76-16 Q95-22 104-10 L103 12 Q90 24 76 13 Q63 7 46 13Z', '#FFF0C8', '#C9AE85', '#715642', 2, -18, 20);
-  oval(ctx, 61, 0, 2.7, 2.7, '#9B7B52', '#65503B', 0, '#775D40', 1); oval(ctx, 91, 0, 2.7, 2.7, '#9B7B52', '#65503B', 0, '#775D40', 1);
-  inkLine(ctx, 'M-73-8 L16-9', '#FFFFFF', 2);
-  inkLine(ctx, 'M-39-24 L-39-2 M-50-13 L-28-13', '#FFF5D1', 2);
-  ctx.restore();
+  return tint(root, stage);
 }
-export function drawFlameJet(ctx, x, y, time = 0, scale = 1) {
-  drawGlow(ctx, x, y - 63 * scale, 160 * scale, '255,144,49', .6);
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-  roundRect(ctx, -44, -9, 88, 13, 4, '#777876', '#393D48', '#262D38', 2);
-  for (let i = -2; i < 3; i++) {
-    ctx.save(); ctx.translate(i * 14, -9); ctx.scale(.55 + (2 - Math.abs(i)) * .17, 1 - Math.abs(i) * .14);
-    const bend = Math.sin(time * 11 + i * 1.5) * 13;
-    paperPath(ctx, `M-18 0 C-47-48 8-65 ${bend}-142 C42-111 15-87 30-68 C58-38 36-12 18 0Z`, '#FFD879', '#EA652B', '#CC5E28', 1, -140, 0);
-    paperPath(ctx, `M-9-2 C-25-34 12-42 ${bend + 5}-87 Q39-31 9-2Z`, '#FFF9B8', '#FFCC64', '#FFD576', 0, -90, 0); ctx.restore();
+
+export function fenceBeam(stage) {
+  const root = hazard('fence', { halfWidth: 0.73, halfDepth: 0.15, bottom: 0.94, top: 1.17 }, ['slide'], '#d7ae74');
+  for (const x of [-0.68, 0.68]) block(root, wood, [x, 0.61, 0], [0.12, 1.22, 0.17]);
+  block(root, wood, [0, 1.05, 0], [1.48, 0.22, 0.19]);
+  for (const x of [-0.65, 0.65]) mesh(root, new THREE.SphereGeometry(0.025, 6, 4), iron, [x, 1.05, 0.11]);
+  return tint(root, stage);
+}
+
+export function mudPuddle() {
+  const root = hazard('mud', { halfWidth: 0.72, halfDepth: 0.8, bottom: 0, top: 0.08, noHit: true }, ['dodge', 'wade'], '#94705d');
+  const mud = mat('#403039', { roughness: 0.12, metalness: 0.22, transparent: true, opacity: 0.9 });
+  mesh(root, new THREE.SphereGeometry(1, 20, 8), mud, [0, 0.025, 0], [0.72, 0.025, 0.8]);
+  const rim = mesh(root, new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({
+    color: '#78594e', map: glowTexture(), transparent: true, opacity: 0.4, depthWrite: false,
+  }), [0, 0.005, 0]);
+  rim.rotation.x = -Math.PI / 2;
+  return root;
+}
+
+export function carvingKnife() {
+  const root = hazard('knife', { halfWidth: 0.8, halfDepth: 0.8, bottom: 1.01, top: 1.3 }, ['slide'], '#edf4ff');
+  const spin = new THREE.Group();
+  spin.position.y = 1.15;
+  root.add(spin);
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.55, 0.12); shape.lineTo(0.8, 0.12);
+  shape.quadraticCurveTo(0.7, -0.14, -0.55, -0.14); shape.closePath();
+  mesh(spin, new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: false }), steel);
+  const highlight = new THREE.MeshBasicMaterial({ color: '#f1f4e8', toneMapped: false });
+  const bevel = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.51, -0.125, 0.041), new THREE.Vector3(0.3, -0.09, 0.041), new THREE.Vector3(0.75, 0.07, 0.041)]);
+  spin.add(new THREE.Line(bevel, new THREE.LineBasicMaterial({ color: '#fff2d5' })));
+  const streak = block(spin, highlight, [0.15, 0, 0.04], [0.035, 0.18, 0.006]); streak.rotation.z = -0.45;
+  block(spin, wood, [-0.72, 0, 0.02], [0.34, 0.15, 0.09]);
+  block(spin, iron, [-0.55, 0, 0.02], [0.045, 0.24, 0.1]);
+  const glint = glowSprite('#e9f6ff', 0.9);
+  glint.position.set(0.77, 0.08, 0.08); glint.scale.set(0.48, 0.48, 1); spin.add(glint);
+  block(spin, highlight, [0.77, 0.08, 0.09], [0.2, 0.012, 0.008]);
+  block(spin, highlight, [0.77, 0.08, 0.09], [0.012, 0.2, 0.008]);
+  root.userData.animate = (t) => { spin.rotation.y = t * 0.55; glint.material.opacity = 0.4 + Math.sin(t * 3) * 0.35; };
+  return root;
+}
+
+export function flameJet(phase = 0) {
+  const root = hazard('flame', { halfWidth: 0.58, halfDepth: 0.48, bottom: 0, top: 0.99 }, ['jump', 'time'], '#ffad44');
+  block(root, iron, [0, 0.07, 0], [1.2, 0.14, 0.94]);
+  for (let i = 0; i < 6; i++) block(root, steel, [-0.49 + i * 0.2, 0.15, 0], [0.035, 0.035, 0.8]);
+  const flames = new THREE.Group(); root.add(flames);
+  const outer = new THREE.MeshBasicMaterial({ color: '#ff6b23', transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false });
+  const core = new THREE.MeshBasicMaterial({ color: '#ffdf78', transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false });
+  // The 2.2 m jet leans forward along the track; its low grate can be jumped.
+  for (const x of [-0.27, 0, 0.27]) {
+    const cone = mesh(flames, new THREE.ConeGeometry(0.24, 2.2, 7), outer, [x, 0.55, -0.9]);
+    cone.rotation.x = -1.16;
+    const inner = mesh(flames, new THREE.ConeGeometry(0.12, 1.6, 7), core, [x, 0.4, -0.65]);
+    inner.rotation.x = -1.16;
   }
-  ctx.save(); ctx.globalAlpha = .18;
-  for (let i = 0; i < 3; i++) { const sway = Math.sin(time * 4 + i) * 8; inkLine(ctx, `M${-25 + i * 27} -152 q${sway} -12 0 -24 q${-sway} -12 0 -24`, '#FFECC1', 2); }
-  ctx.restore();
-  ctx.restore();
+  const glow = glowSprite('#ff7428', 0.65); glow.position.y = 0.5; glow.scale.set(2.1, 2.1, 1); flames.add(glow);
+  root.userData.animate = (t) => {
+    const cycle = ((t + phase) % 1.6 + 1.6) % 1.6;
+    root.userData.active = cycle < 0.6;
+    flames.visible = root.userData.active;
+    flames.scale.y = 0.9 + Math.sin(t * 35) * 0.12;
+  };
+  root.userData.animate(0);
+  return root;
 }
-function drawGoose(ctx, time) {
-  oval(ctx, -4, -32, 41, 27, '#FAF0D6', '#B8BEAC', -.1, '#676B5D', 2);
-  paperPath(ctx, 'M-13-37 Q16-58 23-36 Q19-13-20-24Z', '#FFF8E7', '#D7D7C2', '#989D8A', 1.5);
-  paperPath(ctx, 'M18-40 Q28-51 18-70 Q16-93 34-94 Q53-92 48-74 L43-42Z', '#FFF8DE', '#CFD2BA', '#717766', 2);
-  paperPath(ctx, 'M46-84 L73-75 L47-70Z', '#F6BA54', '#D17C36', '#A96F35', 1.5);
-  oval(ctx, 38, -84, 3.2, 3.6, '#403737', '#403737', 0, '#403737', 0);
-  inkLine(ctx, `M-12-8 L-15 0 L-29 1 M15-8 L${18 + Math.sin(time * 8) * 4} 1 L31 1`, '#C77C37', 5);
+
+export function ovenDoor() {
+  const root = hazard('oven', { halfWidth: 2.5, halfDepth: 0.3, bottom: 0, top: 4.7, noHit: true }, ['escape'], '#ff9a43');
+  block(root, iron, [-2.65, 2.4, 0], [0.6, 4.8, 0.65]);
+  block(root, iron, [2.65, 2.4, 0], [0.6, 4.8, 0.65]);
+  block(root, iron, [0, 4.55, 0], [5.9, 0.55, 0.65]);
+  for (const x of [-2.33, 2.33]) block(root, ember, [x, 2.2, 0.36], [0.035, 4.3, 0.035]);
+  return root;
 }
-function drawBranch(ctx) {
-  paperPath(ctx, 'M-105-252 Q-51-194 90-183 L97-168 Q-29-164-91-213Z', '#84764F', '#514D3B', '#393E35', 3, -252, -168);
-  for (let i = 0; i < 8; i++) {
-    const x = -90 + i * 25, y = -185 + Math.sin(i) * 15;
-    oval(ctx, x, y, 34, 20, i % 2 ? '#9C9B58' : '#797F48', '#495637', i * .5, '#4A5034', 1.5);
-    if (i % 2) { oval(ctx, x + 8, y + 54, 18, 20, '#D57745', '#963B30', 0, '#6F3930', 2); inkLine(ctx, `M${x + 8} ${y + 35} l4 -11`, '#9C7A48', 3); }
-  }
-  inkLine(ctx, 'M-70-165 Q-20-146 76-150', '#E4B767', 1.5);
-}
-function drawDog(ctx, time) {
-  inkLine(ctx, 'M-52-45 Q-102-73-162-38', '#A7A198', 3);
-  for (let i = 0; i < 7; i++) oval(ctx, -65 - i * 14, -48 - Math.sin(i / 3) * 17, 7, 3, '#ACAB9C', '#77796E', -.1, '#626D69', 1);
-  oval(ctx, -7, -43, 50, 31, '#C99862', '#77553E', -.1, '#573F32', 2);
-  paperPath(ctx, 'M17-64 Q16-99 45-101 L66-87 L63-59 L39-39Z', '#B78450', '#815637', '#573E30', 2);
-  paperPath(ctx, 'M26-93 Q10-115 7-87 L22-64Z', '#5E4839', '#473830', '#473830', 2);
-  oval(ctx, 64, -72, 24, 14, '#DDB87A', '#AB8355', 0, '#684C32', 2);
-  oval(ctx, 81, -76, 8, 6, '#4E4038', '#332C2C', 0, '#332C2C', 0);
-  oval(ctx, 47, -86, 3, 4, '#272E2C', '#272E2C', 0, '#272E2C', 0);
-  inkLine(ctx, 'M-39-19 L-42-1 M-15-19 L-8-1 M21-18 L27-1 M-50-46 Q-76-60-64-77', '#9E744C', 9);
-  inkLine(ctx, 'M24-54 L52-59', '#C24735', 7);
-  drawText(ctx, 'WOOF!', 80, -111 - Math.sin(time * 5) * 4, 19, '#E8C78E', { serif: true });
-}
-function drawCrate(ctx) {
-  paperPath(ctx, 'M-51-89 L48-89 L49-3 L-51 0Z', '#BE945F', '#815B3D', '#574432', 2, -90, 0);
-  for (let i = 0; i < 4; i++) { const y = -80 + i * 23; roundRect(ctx, -52, y, 104, 17, 1, '#C9A36C', '#9B744C', '#705239', 1); }
-  inkLine(ctx, 'M-40-84 L38-12 M40-83 L-38-10', '#D3AC74', 7);
-  for (let i = 0; i < 4; i++) oval(ctx, -32 + i * 22, -92, 14, 15, '#DF8E54', '#A44634', .1, '#713C2D', 1.5);
-}
-function drawPitchfork(ctx, time) {
-  ctx.save(); ctx.translate(0, -112); ctx.rotate(-.18 + Math.sin(time * 3) * .05);
-  inkLine(ctx, 'M-74 1 L67 1', '#B99560', 8); inkLine(ctx, 'M58 1 L90 1 M86-23 L59-23 Q49-23 49 0 Q49 23 59 23 L86 23', '#B8C7BC', 5);
-  inkLine(ctx, 'M-99-7 L-151-7 M-95 8 L-137 8', '#F0C78D', 2); ctx.restore();
-}
-function drawRollingPin(ctx, time) {
-  ctx.save(); ctx.translate(0, -25); ctx.rotate(Math.sin(time * 7) * .05);
-  roundRect(ctx, -72, -9, 144, 18, 8, '#DAB67F', '#8F623E', '#684B36', 2);
-  roundRect(ctx, -47, -24, 94, 48, 14, '#FFE0A0', '#BC864E', '#825A38', 2);
-  inkLine(ctx, 'M-29-16 Q-14-3-29 16 M27-15 Q14 0 28 17', '#F9D79A', 2); ctx.restore();
-}
-function drawSteamVent(ctx, time) {
-  roundRect(ctx, -43, -6, 86, 12, 3, '#AEB6AD', '#535F65', '#444650', 2);
-  for (let i = 0; i < 5; i++) {
-    ctx.save(); ctx.globalAlpha = .24 - i * .025;
-    const sx = Math.sin(time * 3 + i) * 15;
-    oval(ctx, sx, -28 - i * 27, 19 + i * 5, 25, '#F5E9D1', '#9BA9B0', 0, '#E5D8C9', 0); ctx.restore();
-  }
-}
-function drawGlassTunnel(ctx) {
-  inkLine(ctx, 'M-102-218 L102-218', '#CBA579', 5);
-  for (let i = 0; i < 3; i++) {
-    ctx.save(); ctx.translate(-52 + i * 54, -118);
-    paperPath(ctx, 'M-18-96 L18-96 L20-64 Q18-39 3-35 L3-9 L19-5 L19 0 L-19 0 L-19-5 L-3-9 L-3-35 Q-20-40-20-64Z', '#9BAFB1AA', '#556B7D55', '#D2E1D9', 2, -96, 0);
-    inkLine(ctx, 'M-14-87 L-13-64 Q-13-49-7-46 M-12-5 L11-5', '#FFF3D0', 2); ctx.restore();
-  }
-}
-export function drawHazard(ctx, hazard, camera, time) {
-  const x = hazard.x - camera;
-  if (x < -240 || x > 1500) return;
-  ctx.save(); ctx.translate(x, VIEW.ground);
-  if (hazard.hit) ctx.globalAlpha = .55;
-  switch (hazard.type) {
-    case 'hay': drawHayBale(ctx, 0, 0); break;
-    case 'pumpkin': drawPumpkin(ctx, 0, -Math.abs(Math.sin(time * 5 + hazard.phase)) * 7, 1, time * 2); break;
-    case 'goose': drawGoose(ctx, time); break;
-    case 'fence':
-      paperPath(ctx, 'M-49-105 L-39-117 L-29-105 L-29 0 L-49 0Z M29-105 L39-117 L49-105 L49 0 L29 0Z', '#CCA16B', '#7D5A3D', '#644734', 2);
-      paperPath(ctx, 'M-61-89 L61-85 L61-68 L-61-72Z M-61-48 L61-44 L61-27 L-61-31Z', '#D3AD78', '#93653F', '#624A35', 2); break;
-    case 'mud': oval(ctx, 0, -1, 85, 12, '#8A7654', '#4D4A3C', 0, '#6C613F', 2); inkLine(ctx, 'M-52-1 Q-24-8-2-1 M15 1 L50-3', '#B4A079', 2); break;
-    case 'branch': drawBranch(ctx); break;
-    case 'crate': drawCrate(ctx); break;
-    case 'dog': drawDog(ctx, time); break;
-    case 'pitchfork': drawPitchfork(ctx, time); break;
-    case 'knife': drawCarvingKnife(ctx, 0, -112, hazard.angle ?? Math.sin(hazard.phase) * .18, 1, true); break;
-    case 'flame': drawFlameJet(ctx, 0, 0, time, hazard.scale ?? 1); break;
-    case 'pin': drawRollingPin(ctx, time); break;
-    case 'steam': drawSteamVent(ctx, time); break;
-    case 'glass': drawGlassTunnel(ctx); break;
-  }
-  ctx.restore();
+
+export const OBSTACLES = Object.freeze({ hay: hayBale, fence: fenceBeam, mud: mudPuddle, knife: carvingKnife, flame: flameJet, oven: ovenDoor });
+export function animateHazard(root, time) {
+  root.userData.animate?.(time);
+  root.userData.animateAccent?.(time);
 }
